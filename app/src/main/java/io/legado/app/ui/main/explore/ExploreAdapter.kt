@@ -105,7 +105,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                         try {
                             item.evalJS("${kind.action}")
                         } catch (e: Exception) {
-                            AppLog.put("Explore Button ${kind.title} JavaScript error", e)
+                            AppLog.put("explore button ${kind.title} js error", e)
                         }
                     } else {
                         null
