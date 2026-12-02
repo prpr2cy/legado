@@ -99,16 +99,17 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                 tv.setOnClickListener {
                     if (kind.title.startsWith("ERROR:")) {
                         it.activity?.showDialogFragment(TextDialog("ERROR", kind.url))
-                    } else if (!kind.action.isNullOrBlank()) {
-                        try {
-                            item.evalJS("${kind.action}")
-                        } catch (e: Exception) {
-                            AppLog.put("explore button ${kind.title} js error", e)
-                        }
-                    } else if (!kind.url.isNullOrBlank()) {
-                        callBack.openExplore(sourceUrl, kind.title, kind.url)
                     } else {
-                        null
+                        if (!kind.action.isNullOrBlank()) {
+                            try {
+                                item.evalJS("${kind.action}")
+                            } catch (e: Exception) {
+                                AppLog.put("explore button ${kind.title} js error", e)
+                            }
+                        }
+                        if (!kind.url.isNullOrBlank()) {
+                            callBack.openExplore(sourceUrl, kind.title, kind.url)
+                        }
                     }
                 }
             }
