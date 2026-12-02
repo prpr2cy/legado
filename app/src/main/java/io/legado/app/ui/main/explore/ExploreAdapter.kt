@@ -10,6 +10,7 @@ import com.google.android.flexbox.FlexboxLayout
 import io.legado.app.R
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.base.adapter.RecyclerAdapter
+import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.databinding.ItemFilletTextBinding
@@ -60,7 +61,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                 Coroutine.async(callBack.scope) {
                     item.exploreKinds()
                 }.onSuccess { kindList ->
-                    upKindList(flexbox, item.bookSourceUrl, kindList)
+                    upKindList(flexbox, item, kindList)
                 }.onFinally {
                     rotateLoading.gone()
                     if (scrollTo >= 0) {
@@ -77,8 +78,10 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
         }
     }
 
-    private fun upKindList(flexbox: FlexboxLayout, sourceUrl: String, kinds: List<ExploreKind>) {
-        if (kinds.isNotEmpty()) kotlin.runCatching {
+    private fun upKindList(flexbox: FlexboxLayout, item: BookSource, kinds: List<ExploreKind>) {
+        if (kinds.isEmpty()) return
+        val sourceUrl = item.bookSourceUrl
+        kotlin.runCatching {
             recyclerFlexbox(flexbox)
             flexbox.visible()
             kinds.forEach { kind ->
@@ -93,15 +96,19 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                     lp.flexBasisPercent = style.layout_flexBasisPercent
                     lp.isWrapBefore = style.layout_wrapBefore
                 }
-                if (kind.url.isNullOrBlank()) {
-                    tv.setOnClickListener(null)
-                } else {
-                    tv.setOnClickListener {
-                        if (kind.title.startsWith("ERROR:")) {
-                            it.activity?.showDialogFragment(TextDialog("ERROR", kind.url))
-                        } else {
-                            callBack.openExplore(sourceUrl, kind.title, kind.url)
+                tv.setOnClickListener {
+                    if (kind.title.startsWith("ERROR:")) {
+                        it.activity?.showDialogFragment(TextDialog("ERROR", kind.url))
+                    } else if (!kind.url.isNullOrBlank()) {
+                        callBack.openExplore(sourceUrl, kind.title, kind.url)
+                    } else if (!kind.action.isNullOrBlank()) {
+                        try {
+                            item.evalJS("${kind.action}")
+                        } catch (e: Exception) {
+                            AppLog.put("Explore Button ${kind.title} JavaScript error", e)
                         }
+                    } else {
+                        null
                     }
                 }
             }

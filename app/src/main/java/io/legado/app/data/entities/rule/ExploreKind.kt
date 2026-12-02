@@ -6,7 +6,8 @@ package io.legado.app.data.entities.rule
 data class ExploreKind(
     val title: String,
     val url: String? = null,
-    val style: Style? = null
+    val style: Style? = null,
+    val action: String? = null
 ) {
 
     companion object {
