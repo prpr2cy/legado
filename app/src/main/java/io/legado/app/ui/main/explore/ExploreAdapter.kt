@@ -78,9 +78,9 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
         }
     }
 
-    private fun upKindList(flexbox: FlexboxLayout, item: BookSource, kinds: List<ExploreKind>) {
+    private fun upKindList(flexbox: FlexboxLayout, source: BookSource, kinds: List<ExploreKind>) {
         if (kinds.isEmpty()) return
-        val sourceUrl = item.bookSourceUrl
+        val sourceUrl = source.bookSourceUrl
         kotlin.runCatching {
             recyclerFlexbox(flexbox)
             flexbox.visible()
@@ -102,7 +102,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                     } else {
                         if (!kind.action.isNullOrBlank()) {
                             try {
-                                item.evalJS("${kind.action}")
+                                source.evalJS("${kind.action}")
                             } catch (e: Exception) {
                                 AppLog.put("explore button ${kind.title} js error", e)
                             }

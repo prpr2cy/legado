@@ -86,7 +86,7 @@
   },
   {
     "key": "finds",
-    "value": "var finds = [];\nvar push = (title, url, type) => finds.push({\n  title: title,\n  url: url,\n  style: {\n    layout_flexGrow: 1,\n    layout_flexBasisPercent: type\n  }\n});",
+    "value": "var kinds = [];\nvar push = (title, url, type) => kinds.push({\n  title: title,\n  url: url,\n  style: {\n    layout_flexGrow: 1,\n    layout_flexBasisPercent: type\n  }\n});",
     "serialNo": 17
   },
   {
