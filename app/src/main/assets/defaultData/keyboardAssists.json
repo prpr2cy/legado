@@ -85,7 +85,7 @@
     "serialNo": 16
   },
   {
-    "key": "finds",
+    "key": "kinds",
     "value": "var kinds = [];\nvar push = (title, url, type) => kinds.push({\n  title: title,\n  url: url,\n  style: {\n    layout_flexGrow: 1,\n    layout_flexBasisPercent: type\n  }\n});",
     "serialNo": 17
   },
