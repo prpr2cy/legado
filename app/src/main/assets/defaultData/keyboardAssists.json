@@ -80,13 +80,13 @@
     "serialNo": 15
   },
   {
-    "key": "encodeURIComponent",
+    "key": "enc",
     "value": "encodeURIComponent",
     "serialNo": 16
   },
   {
     "key": "kinds",
-    "value": "var kinds = [];\nvar push = (title, url, size) => kinds.push({\n  title: title,\n  url: url,\n  style: {\n    layout_flexGrow: 1,\n    layout_flexBasisPercent: size\n  }\n});",
+    "value": "var {push, kinds} = (() => {\n  var kinds = [];\n  var curCols = null;\n  var groupCount = 0;\n  var stubCount = 0;\n  const columnsOf = (size) => {\n    if (size >= 0.49) return 1;\n    if (size >= 0.32) return 2;\n    if (size >= 0.24) return 3;\n    if (size >= 0.18) return 4;\n    return 4;\n  };\n  const push = (title, url, size) => {\n    const style = {\n      layout_flexGrow: 1,\n      layout_flexBasisPercent: size\n    };\n    const cols = columnsOf(size);\n    if (cols !== curCols) {\n      curCols = cols;\n      groupCount = 0;\n      stubCount = 0;\n    } else if (stubCount) {\n      kinds.length -= stubCount;\n      stubCount = 0;\n    }\n    kinds.push({\n      title: title,\n      url: url,\n      style: style\n    });\n    groupCount++;\n    var rem = groupCount % cols;\n    if (rem) {\n      stubCount = cols - rem;\n      while (rem++ < cols) {\n        kinds.push({\n          title: null,\n          url: null,\n          style: style,\n        });\n      }\n    }\n  };\n  return {\n    push: push,\n    kinds: () => kinds.slice()\n  };\n})();",
     "serialNo": 17
   },
   {
