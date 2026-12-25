@@ -306,11 +306,10 @@ class WebJsExtensions(
         usePublicKey: Boolean
     ): AsymmetricCrypto {
         return AsymmetricCrypto(algorithm).apply {
-            val keyBytes = Base64.decode(key)
             if (usePublicKey) {
-                setPublicKey(keyBytes)
+                setPublicKey(Base64.decode(key))
             } else {
-                setPrivateKey(keyBytes)
+                setPrivateKey(Base64.decode(key))
             }
         }
     }
@@ -338,7 +337,7 @@ class WebJsExtensions(
                 symmetricCrypto(algorithm, key, param as? String).decryptStr(data)
             }
         } catch (e: Throwable) {
-            throw NoStackTraceException("decryptStr[$algorithm]: ${e.localizedMessage ?: e.toString()}")
+            "decryptStr[$algorithm]: ${e.localizedMessage ?: e.toString()}"
         }
     }
 
@@ -352,7 +351,7 @@ class WebJsExtensions(
                 symmetricCrypto(algorithm, key, param as? String).encryptHex(data)
             }
         } catch (e: Throwable) {
-            throw NoStackTraceException("encryptHex[$algorithm]: ${e.localizedMessage ?: e.toString()}")
+            "encryptHex[$algorithm]: ${e.localizedMessage ?: e.toString()}"
         }
     }
 
@@ -366,7 +365,7 @@ class WebJsExtensions(
                 symmetricCrypto(algorithm, key, param as? String).encryptBase64(data)
             }
         } catch (e: Throwable) {
-            throw NoStackTraceException("encryptBase64[$algorithm]: ${e.localizedMessage ?: e.toString()}")
+            "encryptBase64[$algorithm]: ${e.localizedMessage ?: e.toString()}"
         }
     }
 
