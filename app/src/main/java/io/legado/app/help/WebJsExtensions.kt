@@ -320,6 +320,7 @@ class WebJsExtensions(
     }
 
     private fun usePublicKey(param: Any?): Boolean {
+        log(param.javaClass.name, true)
         return when (param) {
             is Boolean -> param
             is String -> param.equals("true", ignoreCase = true)
