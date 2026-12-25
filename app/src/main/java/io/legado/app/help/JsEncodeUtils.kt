@@ -447,11 +447,14 @@ interface JsEncodeUtils {
      * @param algorithm 签名算法
      * @return Base64字符串
      */
-    fun digestBase64Str(
+    fun digestBase64(
         data: String,
         algorithm: String,
     ): String {
-        return Base64.encodeToString(DigestUtil.digester(algorithm).digest(data), Base64.NO_WRAP)
+        return Base64.encodeToString(
+            DigestUtil.digester(algorithm).digest(data),
+            Base64.NO_WRAP
+        )
     }
 
     /**

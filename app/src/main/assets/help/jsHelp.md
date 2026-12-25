@@ -318,7 +318,7 @@ sign.signHex(data)
 ```js
 java.digestHex(data: String, algorithm: String,): String?
 
-java.digestBase64Str(data: String, algorithm: String,): String?
+java.digestBase64(data: String, algorithm: String,): String?
 ```
 * md5
 ```js

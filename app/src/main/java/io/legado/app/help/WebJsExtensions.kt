@@ -274,7 +274,7 @@ class WebJsExtensions(
     }
 
     @JavascriptInterface
-    fun digestBase64Str(data: String, algorithm: String): String {
+    fun digestBase64(data: String, algorithm: String): String {
         return Base64.encode(DigestUtil.digester(algorithm).digest(data))
     }
 
@@ -319,23 +319,14 @@ class WebJsExtensions(
         return prefix in setOf("RSA", "SM2", "ECIES", "DSA", "ELGAMAL", "EC") 
     }
 
-    private fun usePublicKey(param: Any?): Boolean {
-        log(param?.javaClass.name : "null", true)
-        return when (param) {
-            is Boolean -> param
-            is String -> param.equals("true", ignoreCase = true)
-            else -> false
-        }
-    }
-
     @JavascriptInterface
-    fun decryptStr(data: String, algorithm: String, key: String, param: Any?): String {
+    fun decryptStr(data: String, algorithm: String, key: String, param: String?): String {
         return try {
             if (isAsymmetric(algorithm)) {
-                val boolean = usePublicKey(param)
-                asymmetricCrypto(algorithm, key, boolean).decryptStr(data, boolean)
+                val usePublicKey = param.equals("true", ignoreCase = true)
+                asymmetricCrypto(algorithm, key, usePublicKey).decryptStr(data, usePublicKey)
             } else {
-                symmetricCrypto(algorithm, key, param as? String).decryptStr(data)
+                symmetricCrypto(algorithm, key, param).decryptStr(data)
             }
         } catch (e: Throwable) {
             "decryptStr[$algorithm]: ${e.localizedMessage ?: e.toString()}"
@@ -343,13 +334,13 @@ class WebJsExtensions(
     }
 
     @JavascriptInterface
-    fun encryptHex(data: String, algorithm: String, key: String, param: Any?): String {
+    fun encryptHex(data: String, algorithm: String, key: String, param: String?): String {
         return try {
             if (isAsymmetric(algorithm)) {
-                val boolean = usePublicKey(param)
-                asymmetricCrypto(algorithm, key, boolean).encryptHex(data, boolean)
+                val usePublicKey = param.equals("true", ignoreCase = true)
+                asymmetricCrypto(algorithm, key, usePublicKey).encryptHex(data, usePublicKey)
             } else {
-                symmetricCrypto(algorithm, key, param as? String).encryptHex(data)
+                symmetricCrypto(algorithm, key, param).encryptHex(data)
             }
         } catch (e: Throwable) {
             "encryptHex[$algorithm]: ${e.localizedMessage ?: e.toString()}"
@@ -357,13 +348,13 @@ class WebJsExtensions(
     }
 
     @JavascriptInterface
-    fun encryptBase64(data: String, algorithm: String, key: String, param: Any?): String {
+    fun encryptBase64(data: String, algorithm: String, key: String, param: String?): String {
         return try {
             if (isAsymmetric(algorithm)) {
-                val boolean = usePublicKey(param)
-                asymmetricCrypto(algorithm, key, boolean).encryptBase64(data, boolean)
+                val usePublicKey = param.equals("true", ignoreCase = true)
+                asymmetricCrypto(algorithm, key, usePublicKey).encryptBase64(data, usePublicKey)
             } else {
-                symmetricCrypto(algorithm, key, param as? String).encryptBase64(data)
+                symmetricCrypto(algorithm, key, param).encryptBase64(data)
             }
         } catch (e: Throwable) {
             "encryptBase64[$algorithm]: ${e.localizedMessage ?: e.toString()}"
