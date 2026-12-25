@@ -444,19 +444,19 @@ class WebJsExtensions(
                     val data = p0 ?: throw NoStackTraceException("error data null")
                     val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
                     val key = p2 ?: throw NoStackTraceException("error key null")
-                    decryptStr(data, key, p3)
+                    decryptStr(data, algorithm, key, p3)
                 }
                 "encryptHexAwait" -> {
                     val data = p0 ?: throw NoStackTraceException("error data null")
                     val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
                     val key = p2 ?: throw NoStackTraceException("error key null")
-                    encryptHex(data, key, p3)
+                    encryptHex(data, algorithm, key, p3)
                 }
                 "encryptBase64Await" -> {
                     val data = p0 ?: throw NoStackTraceException("error data null")
                     val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
                     val key = p2 ?: throw NoStackTraceException("error key null")
-                    encryptBase64(data, key, p3)
+                    encryptBase64(data, algorithm, key, p3)
                 }
                 else -> throw NoStackTraceException("error funName: $funName")
             }
