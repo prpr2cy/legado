@@ -330,31 +330,43 @@ class WebJsExtensions(
 
     @JavascriptInterface
     fun decryptStr(data: String, algorithm: String, key: String, param: Any?): String {
-        return if (isAsymmetric(algorithm)) {
-            val boolean = usePublicKey(param)
-            asymmetricCrypto(algorithm, key, boolean).decryptStr(data, boolean)
-        } else {
-            symmetricCrypto(algorithm, key, param as? String).decryptStr(data)
+        return try {
+            if (isAsymmetric(algorithm)) {
+                val boolean = usePublicKey(param)
+                asymmetricCrypto(algorithm, key, boolean).decryptStr(data, boolean)
+            } else {
+                symmetricCrypto(algorithm, key, param as? String).decryptStr(data)
+            }
+        } catch (e: Throwable) {
+            throw NoStackTraceException("decryptStr[$algorithm]: ${e.localizedMessage ?: e.toString()}")
         }
     }
 
     @JavascriptInterface
     fun encryptHex(data: String, algorithm: String, key: String, param: Any?): String {
-        return if (isAsymmetric(algorithm)) {
-            val boolean = usePublicKey(param)
-            asymmetricCrypto(algorithm, key, boolean).encryptHex(data, boolean)
-        } else {
-            symmetricCrypto(algorithm, key, param as? String).encryptHex(data)
+        return try {
+            if (isAsymmetric(algorithm)) {
+                val boolean = usePublicKey(param)
+                asymmetricCrypto(algorithm, key, boolean).encryptHex(data, boolean)
+            } else {
+                symmetricCrypto(algorithm, key, param as? String).encryptHex(data)
+            }
+        } catch (e: Throwable) {
+            throw NoStackTraceException("encryptHex[$algorithm]: ${e.localizedMessage ?: e.toString()}")
         }
     }
 
     @JavascriptInterface
     fun encryptBase64(data: String, algorithm: String, key: String, param: Any?): String {
-        return if (isAsymmetric(algorithm)) {
-            val boolean = usePublicKey(param)
-            asymmetricCrypto(algorithm, key, boolean).encryptBase64(data, boolean)
-        } else {
-            symmetricCrypto(algorithm, key, param as? String).encryptBase64(data)
+        return try {
+            if (isAsymmetric(algorithm)) {
+                val boolean = usePublicKey(param)
+                asymmetricCrypto(algorithm, key, boolean).encryptBase64(data, boolean)
+            } else {
+                symmetricCrypto(algorithm, key, param as? String).encryptBase64(data)
+            }
+        } catch (e: Throwable) {
+            throw NoStackTraceException("encryptBase64[$algorithm]: ${e.localizedMessage ?: e.toString()}")
         }
     }
 
