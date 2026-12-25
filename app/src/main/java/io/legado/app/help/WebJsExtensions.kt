@@ -300,21 +300,6 @@ class WebJsExtensions(
         }
     }
 
-    @JavascriptInterface
-    fun decryptStr(data: String, algorithm: String, key: String, iv: String?): String {
-        return symmetricCrypto(algorithm, key, iv).decryptStr(data)
-    }
-
-    @JavascriptInterface
-    fun encryptHex(data: String, algorithm: String, key: String, iv: String?): String {
-        return symmetricCrypto(algorithm, key, iv).encryptHex(data)
-    }
-
-    @JavascriptInterface
-    fun encryptBase64(data: String, algorithm: String, key: String, iv: String?): String {
-        return symmetricCrypto(algorithm, key, iv).encryptBase64(data)
-    }
-
     private fun asymmetricCrypto(
         algorithm: String,
         key: String,
@@ -330,41 +315,47 @@ class WebJsExtensions(
         }
     }
 
-    @JavascriptInterface
-    fun decryptWithPublicKey(data: String, algorithm: String, key: String): String {
-        return asymmetricCrypto(algorithm, key, true).decryptStr(data, true)
+    private fun isAsymmetric(algorithm: String): Boolean {
+        val prefix = algorithm.substringBefore("/").uppercase()
+        return prefix in setOf("RSA", "SM2", "ECIES", "DSA", "ELGAMAL", "EC") 
+    }
+
+    private fun usePublicKey(param: Any?): Boolean {
+        return when (param) {
+            is Boolean -> param
+            is String -> param.equals("true", ignoreCase = true)
+            else -> false
+        }
     }
 
     @JavascriptInterface
-    fun encryptWithPublicKey(data: String, algorithm: String, key: String): String {
-        return asymmetricCrypto(algorithm, key, true).encryptBase64(data, true)
+    fun decryptStr(data: String, algorithm: String, key: String, param: Any?): String {
+        return if (isAsymmetric(algorithm)) {
+            val boolean = usePublicKey(param)
+            asymmetricCrypto(algorithm, key, boolean).decryptStr(data, boolean)
+        } else {
+            symmetricCrypto(algorithm, key, param as? String).decryptStr(data)
+        }
     }
 
     @JavascriptInterface
-    fun decryptWithPrivateKey(data: String, algorithm: String, key: String): String {
-        return asymmetricCrypto(algorithm, key, false).decryptStr(data, false)
+    fun encryptHex(data: String, algorithm: String, key: String, param: Any?): String {
+        return if (isAsymmetric(algorithm)) {
+            val boolean = usePublicKey(param)
+            asymmetricCrypto(algorithm, key, boolean).encryptHex(data, boolean)
+        } else {
+            symmetricCrypto(algorithm, key, param as? String).encryptHex(data)
+        }
     }
 
     @JavascriptInterface
-    fun encryptWithPrivateKey(data: String, algorithm: String, key: String): String {
-        return asymmetricCrypto(algorithm, key, false).encryptBase64(data, false)
-    }
-
-    @JavascriptInterface
-    fun createSignHex(
-        data: String,
-        algorithm: String,
-        publicKey: String?,
-        privateKey: String?
-    ): String {
-        return Sign(algorithm).apply {
-            if (!publicKey.isNullOrEmpty()) {
-                setPublicKey(Base64.decode(publicKey))
-            }
-            if (!privateKey.isNullOrEmpty()) {
-                setPrivateKey(Base64.decode(privateKey))
-            }
-        }.signHex(data)
+    fun encryptBase64(data: String, algorithm: String, key: String, param: Any?): String {
+        return if (isAsymmetric(algorithm)) {
+            val boolean = usePublicKey(param)
+            asymmetricCrypto(algorithm, key, boolean).encryptBase64(data, boolean)
+        } else {
+            symmetricCrypto(algorithm, key, param as? String).encryptBase64(data)
+        }
     }
 
     @JavascriptInterface
@@ -453,53 +444,19 @@ class WebJsExtensions(
                     val data = p0 ?: throw NoStackTraceException("error data null")
                     val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
                     val key = p2 ?: throw NoStackTraceException("error key null")
-                    val iv = p3
-                    symmetricCrypto(algorithm, key, iv).decryptStr(data)
+                    decryptStr(data, key, p3)
                 }
                 "encryptHexAwait" -> {
                     val data = p0 ?: throw NoStackTraceException("error data null")
                     val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
                     val key = p2 ?: throw NoStackTraceException("error key null")
-                    val iv = p3
-                    symmetricCrypto(algorithm, key, iv).encryptHex(data)
+                    encryptHex(data, key, p3)
                 }
                 "encryptBase64Await" -> {
                     val data = p0 ?: throw NoStackTraceException("error data null")
                     val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
                     val key = p2 ?: throw NoStackTraceException("error key null")
-                    val iv = p3
-                    symmetricCrypto(algorithm, key, iv).encryptBase64(data)
-                }
-                "decryptWithPublicKeyAwait" -> {
-                    val data = p0 ?: throw NoStackTraceException("error data null")
-                    val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
-                    val publicKey = p2 ?: throw NoStackTraceException("error publicKey null")
-                    asymmetricCrypto(algorithm, publicKey, true).decryptStr(data)
-                }
-                "encryptWithPublicKeyAwait" -> {
-                    val data = p0 ?: throw NoStackTraceException("error data null")
-                    val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
-                    val publicKey = p2 ?: throw NoStackTraceException("error publicKey null")
-                    asymmetricCrypto(algorithm, publicKey, true).encryptBase64(data)
-                }
-                "decryptWithPrivateKeyAwait" -> {
-                    val data = p0 ?: throw NoStackTraceException("error data null")
-                    val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
-                    val privateKey = p2 ?: throw NoStackTraceException("error privateKey null")
-                    asymmetricCrypto(algorithm, privateKey, false).decryptStr(data)
-                }
-                "encryptWithPrivateKeyAwait" -> {
-                    val data = p0 ?: throw NoStackTraceException("error data null")
-                    val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
-                    val privateKey = p2 ?: throw NoStackTraceException("error privateKey null")
-                    asymmetricCrypto(algorithm, privateKey, false).encryptBase64(data)
-                }
-                "createSignHexAwait" -> {
-                    val data = p0 ?: throw NoStackTraceException("error data null")
-                    val algorithm = p1 ?: throw NoStackTraceException("error algorithm null")
-                    val publicKey = p2
-                    val privateKey = p3
-                    createSignHex(data, algorithm, publicKey, privateKey)
+                    encryptBase64(data, key, p3)
                 }
                 else -> throw NoStackTraceException("error funName: $funName")
             }
@@ -568,57 +525,6 @@ class WebJsExtensions(
                     java.request('fetchAwait', [url, optionStr], id);
                 });
             };
-            window.$JSBridgeResult = function(id, success) {
-                const callBack = JSBridgeCallbacks[id];
-                if (callBack) {
-                    const result = cache.getFromMemory(id);
-                    if (success) {
-                        callBack.resolve(result);
-                    } else {
-                        callBack.reject(result);
-                    }
-                    delete JSBridgeCallbacks[id];
-                }
-            };""".trimIndent()
-        }
-
-        val JS_INJECTION_2 by lazy { """
-            const requestId = n => 'req_' + n + '_' + Date.now() + '_' + Math.random().toString(36).slice(-3);
-            const params = a => a.map(p => p != null && typeof p.toString === 'function' ? p.toString() : null);
-            const JSBridgeCallbacks = {};
-            const java = window.$nameJava;
-            delete window.$nameJava;
-            const cache = window.$nameCache;
-            delete window.$nameCache;
-            function runAwait(jsCode) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('runAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('runAwait', [String(jsCode)], id);
-                });
-            };
-            function ajaxAwait(url) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('ajaxAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('ajaxAwait', [url], id);
-                });
-            };
-            function connectAwait(url) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('connectAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('connectAwait', [url], id);
-                });
-            };
-            function fetchAwait(url, options) {
-                const optionStr = options ? typeof(options) == 'string' ? options : JSON.stringify(options) : '{}';
-                return new Promise((resolve, reject) => {
-                    const id = requestId('fetchAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('fetchAwait', [url, optionStr], id);
-                });
-            };
             function readTxtFileAwait(path, charset) {
                 return new Promise((resolve, reject) => {
                     const id = requestId('readTxtFileAwait');
@@ -645,41 +551,6 @@ class WebJsExtensions(
                     const id = requestId('encryptBase64Await');
                     JSBridgeCallbacks[id] = { resolve, reject };
                     java.request('encryptBase64Await', params(args), id);
-                });
-            };
-            function decryptWithPublicKeyAwait(...args) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('decryptWithPublicKeyAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('decryptWithPublicKeyAwait', params(args), id);
-                });
-            };
-            function encryptWithPublicKeyAwait(...args) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('encryptWithPublicKeyAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('encryptWithPublicKeyAwait', params(args), id);
-                });
-            };
-            function decryptWithPrivateKeyAwait(...args) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('decryptWithPrivateKeyAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('decryptWithPrivateKeyAwait', params(args), id);
-                });
-            };
-            function encryptWithPrivateKeyAwait(...args) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('encryptWithPrivateKeyAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('encryptWithPrivateKeyAwait', params(args), id);
-                });
-            };
-            function createSignHexAwait(...args) {
-                return new Promise((resolve, reject) => {
-                    const id = requestId('createSignHexAwait');
-                    JSBridgeCallbacks[id] = { resolve, reject };
-                    java.request('createSignHexAwait', params(args), id);
                 });
             };
             window.$JSBridgeResult = function(id, success) {

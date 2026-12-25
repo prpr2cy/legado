@@ -511,10 +511,6 @@ interface JsExtensions : JsEncodeUtils {
         }
     }
 
-    fun toJson(obj: Any?): String {
-        return toStringValue(obj)
-    }
-
     fun parseToMap(obj: Any?): Any? {
         return parseToMapImpl(obj) { toAnyValue(it) }
     }
@@ -578,18 +574,14 @@ interface JsExtensions : JsEncodeUtils {
         return EncoderUtils.base64Encode(str, flags)
     }
 
-    /* hexString解码为字符串 */
-    fun hexDecodeToString(hex: String): String? {
-        return HexUtil.decodeHexStr(hex)
-    }
-
-    fun hexDecodeToString(hex: String, charset: String): String? {
-        return HexUtil.decodeHexStr(hex, charset(charset))
-    }
-
     /* hexString解码为字节数组 */
     fun hexDecodeToByteArray(hex: String): ByteArray? {
         return HexUtil.decodeHex(hex)
+    }
+
+    /* hexString解码为字符串 */
+    fun hexDecodeToString(hex: String): String? {
+        return HexUtil.decodeHexStr(hex)
     }
 
     /* 字符串编码为hexString */
@@ -613,15 +605,6 @@ interface JsExtensions : JsEncodeUtils {
      */
     fun timeFormat(time: Long): String {
         return dateFormat.format(Date(time))
-    }
-
-    /**
-     * utf8编码转gbk编码
-     */
-    fun utf8ToGbk(str: String): String {
-        val utf8 = String(str.toByteArray(charset("UTF-8")))
-        val unicode = String(utf8.toByteArray(), charset("UTF-8"))
-        return String(unicode.toByteArray(charset("GBK")))
     }
 
     fun encodeURI(str: String): String {
