@@ -910,7 +910,6 @@ class AnalyzeUrl(
         }
 
         fun getServerID(): Long? = serverID
-        }
     }
 
 }

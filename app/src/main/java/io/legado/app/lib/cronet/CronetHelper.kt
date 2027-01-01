@@ -104,12 +104,13 @@ fun buildRequest(request: Request, callback: UrlRequest.Callback): UrlRequest? {
             }
         }
     }?.build()
+}
 
 private fun customHost(url: String): String {
-    val urlIp = customIp.remove(url)
-    if (urlIp == null) return url
+    val ip = customIp.remove(url)
+    if (ip == null) return url
     val host = AppPattern.domainRegex.find(url)?.groupValues?.getOrNull(1) ?: return url
-    return url.replaceFirst(host, urlIp)
+    return url.replaceFirst(host, ip)
 }
 
 private fun disableCertificateVerify() {
