@@ -18,16 +18,17 @@ object DecompressInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val requestBuilder = request.newBuilder()
+ 
+        val hasEncoding = request.header("Accept-Encoding") != null
+        val hasRange = request.header("Range") != null
 
-        var transparentDecompress = false
-        if (request.header("Accept-Encoding") == null && request.header("Range") == null) {
-            transparentDecompress = true
+        if (!hasEncoding && !hasRange) {
             requestBuilder.header("Accept-Encoding", "gzip, deflate, br")
         }
 
         val response = chain.proceed(requestBuilder.build())
 
-        if (!transparentDecompress || !response.promisesBody()) {
+        if (!response.promisesBody() || hasRange) {
             return response
         }
 
