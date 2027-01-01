@@ -394,7 +394,6 @@ class AnalyzeUrl(
         }
         val ips = parseIps(dnsIp!!)
         return client.newBuilder().run {
-            val inetAddress = dnsIp!!.parseIpsFromString()
             dns { hostname ->
                 ips ?: Dns.SYSTEM.lookup(hostname)
             }

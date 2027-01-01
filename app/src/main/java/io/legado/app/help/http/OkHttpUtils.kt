@@ -164,7 +164,7 @@ fun Request.Builder.postMultipart(type: String?, form: Map<String, Any>) {
 private val FORM_MEDIA_TYPE = "application/x-www-form-urlencoded".toMediaType()
 private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
 
-fun Request.Builder.get(url: String, query: String?, encoded: Boolean = true) {
+fun Request.Builder.get(url: String, query: String? = null, encoded: Boolean = true) {
     val httpBuilder = url.toHttpUrl().newBuilder()
     if (!query.isNullOrEmpty()) {
         if (encoded) {
@@ -177,7 +177,7 @@ fun Request.Builder.get(url: String, query: String?, encoded: Boolean = true) {
     get()
 }
 
-fun Request.Builder.head(url: String, query: String?, encoded: Boolean = true) {
+fun Request.Builder.head(url: String, query: String? = null, encoded: Boolean = true) {
     val httpBuilder = url.toHttpUrl().newBuilder()
     if (!query.isNullOrEmpty()) {
         if (encoded) {
@@ -190,7 +190,7 @@ fun Request.Builder.head(url: String, query: String?, encoded: Boolean = true) {
     head()
 }
 
-fun Request.Builder.delete(url: String, query: String?, encoded: Boolean = true) {
+fun Request.Builder.delete(url: String, query: String? = null, encoded: Boolean = true) {
     val httpBuilder = url.toHttpUrl().newBuilder()
     if (!query.isNullOrEmpty()) {
         if (encoded) {

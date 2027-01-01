@@ -381,7 +381,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                     var clickJs: String? = null 
                     if (idx != -1) {
                         clickJs = try {
-                            GSON.fromJsonObject<Map<String, Any>>(src.substring(jsonStart + 1))
+                            GSON.fromJsonObject<Map<String, Any>>(src.substring(idx + 1))
                                 .getOrNull()
                                 ?.get("click")
                                 ?.toString()

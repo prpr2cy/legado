@@ -3,7 +3,6 @@ package io.legado.app.help.http
 import com.github.luben.zstd.ZstdInputStream
 import okhttp3.Interceptor
 import okhttp3.Response
-import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.internal.http.promisesBody
 import okio.buffer
@@ -27,11 +26,12 @@ object DecompressInterceptor : Interceptor {
         }
 
         val response = chain.proceed(requestBuilder.build())
-        val body = response.body
 
-        if (!transparentDecompress || !response.promisesBody() || body == ResponseBody.EMPTY) {
+        if (!transparentDecompress || !response.promisesBody()) {
             return response
         }
+
+        val body = response.body ?: return response
 
         val encodings = response.headers["Content-Encoding"]
             .orEmpty()
