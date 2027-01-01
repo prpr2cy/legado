@@ -716,17 +716,16 @@ object ChapterProvider {
         }
         val residualWidth = visibleWidth - desiredWidth
         val spaceSize = text.count { it == ' ' }
-        val useSpace = spaceSize > 1
         val (words, widths) = getStringArrayAndTextWidths(text, textWidths, textPaint)
         val lastIndex = words.lastIndex
         // 单字符行时 gapCount=0，避免 Infinity
-        val gapCount = if (useSpace) spaceSize else lastIndex
+        val gapCount = if (spaceSize > 1) spaceSize else lastIndex
         val d = if (gapCount > 0) residualWidth / gapCount else 0f
         var x = startX
         for (index in words.indices) {
             val char = words[index]
             val cw = widths[index]
-            val x1 = if (useSpace) {
+            val x1 = if (spaceSize > 1) {
                 if (char == " " && index != lastIndex) x + cw + d else x + cw
             } else {
                 if (index != lastIndex) x + cw + d else x + cw
