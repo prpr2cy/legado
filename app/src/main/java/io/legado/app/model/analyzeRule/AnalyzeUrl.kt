@@ -357,33 +357,16 @@ class AnalyzeUrl(
     /**
      * URLEncoder.encode 默认保留 A-Za-z0-9-._*，空格 → "+"，其余 → "%XX"。
      * 这里把 URL 常见字符替换回原样
-     * 1. "+" → "%20"（空格，先做）
-     * 2. "%2B" → "+"（字面值 +，后做，避免被第 1 步吃掉）
      *
      * 故意不替换 "%25"(%)、"%"26(&)、"%3D"(=)，避免破坏 query 结构。
      */
     private fun urlEncode(value: String, charset: Charset): String {
         return URLEncoder.encode(value, charset.name())
             .replace("+", "%20")
-            .replace("%2B", "+")
             .replace("%21", "!")
-            .replace("%24", "$")
             .replace("%27", "'")
             .replace("%28", "(")
             .replace("%29", ")")
-            .replace("%2C", ",")
-            .replace("%2F", "/")
-            .replace("%3A", ":")
-            .replace("%3B", ";")
-            .replace("%3F", "?")
-            .replace("%40", "@")
-            .replace("%5B", "[")
-            .replace("%5D", "]")
-            .replace("%5E", "^")
-            .replace("%60", "`")
-            .replace("%7B", "{")
-            .replace("%7C", "|")
-            .replace("%7D", "}")
     }
 
     /**
