@@ -87,7 +87,7 @@ class AnalyzeUrl(
     private var useWebView: Boolean = false
     private var webJs: String? = null
     private var dnsIp: String? = null
-    private var isWebUrl: Boolean = false
+    private var hasOption: Boolean = false
     private val enabledCookieJar = source?.enabledCookieJar ?: false
     private val domain: String
     private val rateLimiter = ConcurrentRateLimiter(source)
@@ -122,9 +122,9 @@ class AnalyzeUrl(
         //处理URL
         analyzeUrl()
         //处理webJs的URL
-        if (isWebUrl == true) {
+        if (hasOption == true) {
             analyzeUrl()
-            isWebUrl = false
+            hasOption = false
         }
     }
 
@@ -193,7 +193,7 @@ class AnalyzeUrl(
      */
     private fun analyzeUrl() {
         //replaceKeyPageJs已经替换掉额外内容，此处url是基础形式，可以直接切首个‘,’之前字符串。
-        val currentUrl = if (isWebUrl == true) url else ruleUrl
+        val currentUrl = if (hasOption == true) url else ruleUrl
         val urlMatcher = paramPattern.matcher(currentUrl)
         val urlNoOption =
             if (urlMatcher.find()) currentUrl.substring(0, urlMatcher.start()) else currentUrl
@@ -233,10 +233,10 @@ class AnalyzeUrl(
                     dnsIp = option.getDnsIp()
                     option.getJs()?.let { jsStr ->
                         evalJS(jsStr, url)?.toString()?.let {
-                            if (it.isAbsUrl() || it.isDataUrl()) {
-                                url = it
-                                isWebUrl = true
+                            if (paramPattern.matcher(it).find()) {
+                                hasOption = true
                             }
+                            url = it
                         }
                     }
                     serverID = option.getServerID()
