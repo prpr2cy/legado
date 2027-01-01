@@ -380,22 +380,22 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                     alertDialog.hide()
                     return@apply
                 }
-                val text = etInputScope.text
-                if (!verificationField(text.toString())) {
+                val epubScope = etInputScope.text.toString()
+                if (!verificationField(epubScope)) {
                     etInputScope.error =
                         applicationContext.getString(R.string.error_scope_input)//"请输入正确的范围"
                     return@apply
                 }
                 etInputScope.error = null
-                val toInt = etEpubSize.text.toString().toInt()
+                val epubSize = etEpubSize.text.toString().toIntOrNull() ?: 1
                 adapter.getItem(position)?.let { book ->
                     startService<ExportBookService> {
                         action = IntentAction.start
                         putExtra("bookUrl", book.bookUrl)
                         putExtra("exportType", "epub")
                         putExtra("exportPath", path)
-                        putExtra("epubSize", toInt)
-                        putExtra("epubScope", text.toString())
+                        putExtra("epubSize", epubSize)
+                        putExtra("epubScope", epubScope)
                     }
                 }
                 alertDialog.hide()

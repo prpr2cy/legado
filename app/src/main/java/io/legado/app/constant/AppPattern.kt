@@ -11,9 +11,6 @@ object AppPattern {
     //匹配格式化后的图片格式
     val imgPattern: Pattern = Pattern.compile("<img[^>]*src=\"([^\"]*(?:\"[^>]+\\})?)\"[^>]*>")
 
-    //自定义图片样式
-    val imgStyleRegex = Regex("style[\"'\\s]*:\\s*[\"']([^\"']*)[\"']")
-
     //dataURL图片类型
     val dataUriRegex = Regex("data:[^;]*;base64,(.*)", RegexOption.DOT_MATCHES_ALL)
 

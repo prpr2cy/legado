@@ -3,7 +3,6 @@ package io.legado.app.service
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.util.ArraySet
@@ -11,8 +10,6 @@ import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
-import com.bumptech.glide.request.target.CustomTarget
-import com.bumptech.glide.request.transition.Transition
 import io.legado.app.R
 import io.legado.app.base.BaseService
 import io.legado.app.constant.AppConst
@@ -47,13 +44,15 @@ import io.legado.app.utils.readText
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.writeBytes
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.ag2s.epublib.domain.Author
 import me.ag2s.epublib.domain.Date
 import me.ag2s.epublib.domain.EpubBook
@@ -67,11 +66,14 @@ import me.ag2s.epublib.util.ResourceUtil
 import splitties.init.appCtx
 import splitties.systemservices.notificationManager
 import java.io.BufferedOutputStream
+import java.io.BufferedWriter
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStreamWriter
 import java.nio.charset.Charset
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -149,7 +151,6 @@ class ExportBookService : BaseService() {
             .setDeleteIntent(servicePendingIntent<ExportBookService>(IntentAction.stop))
             .setGroup(groupKey)
         if (exportJob?.isActive == true) {
-            // notification.setOngoing(true)
             notification.addAction(
                 R.drawable.ic_stop_black_24dp,
                 getString(R.string.cancel),
@@ -229,28 +230,53 @@ class ExportBookService : BaseService() {
         DocumentUtils.delete(doc, filename)
         val bookDoc = DocumentUtils.createFileIfNotExist(doc, filename)
             ?: throw NoStackTraceException("创建文档失败，请尝试重新设置导出文件夹")
-        contentResolver.openOutputStream(bookDoc.uri, "wa")?.use { bookOs ->
-            getAllContents(book) { text, srcList ->
-                bookOs.write(text.toByteArray(Charset.forName(AppConfig.exportCharset)))
-                srcList?.forEach {
-                    val vFile = BookHelp.getImage(book, it.src)
-                    if (vFile.exists()) {
-                        DocumentUtils.createFileIfNotExist(
-                            doc,
-                            "${it.index}-${MD5Utils.md5Encode16(it.src)}.jpg",
-                            subDirs = arrayOf(
-                                "${book.name}_${book.author}",
-                                "images",
-                                it.chapterTitle
-                            )
-                        )?.writeBytes(this, vFile.readBytes())
-                    }
+        val charset = Charset.forName(AppConfig.exportCharset)
+
+        val imageList = ArrayList<SrcData>()
+        contentResolver.openOutputStream(bookDoc.uri, "wa")?.use { os ->
+            BufferedWriter(OutputStreamWriter(os, charset)).use { writer ->
+                getAllContents(book) { text, srcList ->
+                    writer.write(text)
+                    srcList?.let { imageList.addAll(it) }
                 }
             }
         }
+
+        writeImagesToDoc(doc, book, imageList)
+
         if (AppConfig.exportToWebDav) {
             // 导出到webdav
             AppWebDav.exportWebDav(bookDoc.uri, filename)
+        }
+    }
+
+    private suspend fun writeImagesToDoc(
+        doc: DocumentFile,
+        book: Book,
+        images: List<SrcData>
+    ) {
+        if (images.isEmpty()) return
+        val dirMutex = Mutex()
+        coroutineScope {
+            images.map { data ->
+                async(IO) {
+                    val vFile = BookHelp.getImage(book, data.src)
+                    if (vFile.exists()) {
+                        val target = dirMutex.withLock {
+                            DocumentUtils.createFileIfNotExist(
+                                doc,
+                                "${data.index}-${MD5Utils.md5Encode16(data.src)}.jpg",
+                                subDirs = arrayOf(
+                                    "${book.name}_${book.author}",
+                                    "images",
+                                    data.chapterTitle
+                                )
+                            )
+                        }
+                        target?.writeBytes(this@ExportBookService, vFile.readBytes())
+                    }
+                }
+            }.awaitAll()
         }
     }
 
@@ -258,23 +284,45 @@ class ExportBookService : BaseService() {
         val filename = book.getExportFileName("txt")
         val bookPath = FileUtils.getPath(file, filename)
         val bookFile = FileUtils.createFileWithReplace(bookPath)
-        getAllContents(book) { text, srcList ->
-            bookFile.appendText(text, Charset.forName(AppConfig.exportCharset))
-            srcList?.forEach {
-                val vFile = BookHelp.getImage(book, it.src)
-                if (vFile.exists()) {
-                    FileUtils.createFileIfNotExist(
-                        file,
-                        "${book.name}_${book.author}",
-                        "images",
-                        it.chapterTitle,
-                        "${it.index}-${MD5Utils.md5Encode16(it.src)}.jpg"
-                    ).writeBytes(vFile.readBytes())
-                }
+        val charset = Charset.forName(AppConfig.exportCharset)
+
+        val imageList = ArrayList<SrcData>()
+        BufferedWriter(OutputStreamWriter(FileOutputStream(bookFile), charset)).use { writer ->
+            getAllContents(book) { text, srcList ->
+                writer.write(text)
+                srcList?.let { imageList.addAll(it) }
             }
         }
+
+        writeImagesToFile(file, book, imageList)
+
         if (AppConfig.exportToWebDav) {
-            AppWebDav.exportWebDav(Uri.fromFile(bookFile), filename) // 导出到webdav
+            // 导出到webdav
+            AppWebDav.exportWebDav(Uri.fromFile(bookFile), filename)
+        }
+    }
+
+    private suspend fun writeImagesToFile(
+        file: File,
+        book: Book,
+        images: List<SrcData>
+    ) {
+        if (images.isEmpty()) return
+        coroutineScope {
+            images.map { data ->
+                async(IO) {
+                    val vFile = BookHelp.getImage(book, data.src)
+                    if (vFile.exists()) {
+                        FileUtils.createFileIfNotExist(
+                            file,
+                            "${book.name}_${book.author}",
+                            "images",
+                            data.chapterTitle,
+                            "${data.index}-${MD5Utils.md5Encode16(data.src)}.jpg"
+                        ).writeBytes(vFile.readBytes())
+                    }
+                }
+            }.awaitAll()
         }
     }
 
@@ -313,7 +361,6 @@ class ExportBookService : BaseService() {
                 append.invoke(result.first, result.second)
             }
         }
-
     }
 
     private fun getExportData(
@@ -580,25 +627,37 @@ class ExportBookService : BaseService() {
         return String(appCtx.assets.open("epub/chapter.html").readBytes())
     }
 
-    private fun setCover(book: Book, epubBook: EpubBook) {
-        Glide.with(this)
-            .asBitmap()
-            .load(book.getDisplayCover())
-            .into(object : CustomTarget<Bitmap>() {
-                override fun onResourceReady(
-                    resource: Bitmap,
-                    transition: Transition<in Bitmap>?
-                ) {
-                    val stream = ByteArrayOutputStream()
-                    resource.compress(Bitmap.CompressFormat.JPEG, 100, stream)
-                    val byteArray: ByteArray = stream.toByteArray()
-                    stream.close()
-                    epubBook.coverImage = Resource(byteArray, "Images/cover.jpg")
-                }
+    /**
+     * 阻塞加载封面 Bitmap，失败返回 null
+     */
+    private fun loadCoverBitmap(book: Book): Bitmap? {
+        val coverUrl = book.getDisplayCover() ?: return null
+        return try {
+            Glide.with(appCtx)
+                .asBitmap()
+                .load(coverUrl)
+                .submit()
+                .get()
+        } catch (e: Exception) {
+            AppLog.put("加载封面失败", e)
+            null
+        }
+    }
 
-                override fun onLoadCleared(placeholder: Drawable?) {
-                }
-            })
+    /**
+     * 设置封面（阻塞）
+     * coverBitmap 传入时复用（CustomExporter 预加载一次 N 个 epub 共享）
+     */
+    private fun setCover(book: Book, epubBook: EpubBook, coverBitmap: Bitmap? = null) {
+        val bitmap = coverBitmap ?: loadCoverBitmap(book) ?: return
+        try {
+            val stream = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream)
+            epubBook.coverImage = Resource(stream.toByteArray(), "Images/cover.jpg")
+            stream.close()
+        } catch (e: Exception) {
+            AppLog.put("设置封面失败", e)
+        }
     }
 
     private suspend fun setEpubContent(
@@ -723,74 +782,59 @@ class ExportBookService : BaseService() {
                     val doc = DocumentFile.fromTreeUri(this@ExportBookService, uri)
                         ?: throw NoStackTraceException("获取导出文档失败")
                     val (contentModel, epubList) = createEpubs(book, doc)
-                    val asyncBlocks = ArrayList<Deferred<Unit>>(epubList.size)
-                    var progressBar = 0.0
-                    epubList.forEachIndexed { index, ep ->
-                        val (filename, epubBook) = ep
-                        coroutineScope {
-                            val asyncBlock = async {
-                                //设置正文
-                                setEpubContent(
-                                    contentModel,
-                                    book,
-                                    epubBook,
-                                    index
-                                ) { _, _ ->
-                                    // 将章节写入内存时更新进度条
+                    val progress = AtomicLong(0)
+                    val chaptersPerEpub = book.totalChapterNum.toDouble() / scope.size / 2
+                    val savePerChapter = book.totalChapterNum.toDouble() / epubList.size / 2
+
+                    coroutineScope {
+                        epubList.forEachIndexed { index, (filename, epubBook) ->
+                            launch {
+                                setEpubContent(contentModel, book, epubBook, index) { _, _ ->
                                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-                                    progressBar += book.totalChapterNum.toDouble() / scope.size / 2
-                                    exportProgress[book.bookUrl] = progressBar.toInt()
+                                    val cur = progress.addAndGet((chaptersPerEpub * 1000).toLong())
+                                    exportProgress[book.bookUrl] = (cur / 1000).toInt()
                                 }
                                 save2Drive(filename, epubBook, doc) { total, _ ->
-                                    //写入硬盘时更新进度条
-                                    progressBar += book.totalChapterNum.toDouble() / epubList.size / total / 2
+                                    val cur = progress.addAndGet(
+                                        (savePerChapter * 1000 / total).toLong()
+                                    )
                                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-                                    exportProgress[book.bookUrl] = progressBar.toInt()
+                                    exportProgress[book.bookUrl] = (cur / 1000).toInt()
                                 }
                             }
-                            asyncBlocks.add(asyncBlock)
                         }
                     }
-                    asyncBlocks.forEach { it.await() }
                 }
 
                 false -> {
                     val file = File(path).createFolderIfNotExist()
                     val (contentModel, epubList) = createEpubs(book, null)
-                    val asyncBlocks = ArrayList<Deferred<Unit>>(epubList.size)
-                    var progressBar = 0.0
-                    epubList.forEachIndexed { index, ep ->
-                        val (filename, epubBook) = ep
-                        coroutineScope {
-                            val asyncBlock = async {
-                                //设置正文
-                                setEpubContent(
-                                    contentModel,
-                                    book,
-                                    epubBook,
-                                    index
-                                ) { _, _ ->
+                    val progress = AtomicLong(0)
+                    val chaptersPerEpub = book.totalChapterNum.toDouble() / scope.size / 2
+                    val savePerChapter = book.totalChapterNum.toDouble() / epubList.size / 2
+
+                    coroutineScope {
+                        epubList.forEachIndexed { index, (filename, epubBook) ->
+                            launch {
+                                setEpubContent(contentModel, book, epubBook, index) { _, _ ->
                                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-                                    exportProgress[book.bookUrl] =
-                                        exportProgress[book.bookUrl]?.plus(book.totalChapterNum / scope.size)
-                                            ?: 1
+                                    val cur = progress.addAndGet((chaptersPerEpub * 1000).toLong())
+                                    exportProgress[book.bookUrl] = (cur / 1000).toInt()
                                 }
                                 save2Drive(filename, epubBook, file) { total, _ ->
-                                    //设置进度
-                                    progressBar += book.totalChapterNum.toDouble() / epubList.size / total / 2
+                                    val cur = progress.addAndGet(
+                                        (savePerChapter * 1000 / total).toLong()
+                                    )
                                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-                                    exportProgress[book.bookUrl] = progressBar.toInt()
+                                    exportProgress[book.bookUrl] = (cur / 1000).toInt()
                                 }
                             }
-                            asyncBlocks.add(asyncBlock)
                         }
                     }
-                    asyncBlocks.forEach { it.await() }
                 }
             }
             AppLog.put("分割导出书籍 ${book.name} 一共耗时 ${System.currentTimeMillis() - currentTimeMillis}")
         }
-
 
         /**
          * 设置epub正文
@@ -807,26 +851,31 @@ class ExportBookService : BaseService() {
             epubBookIndex: Int,
             updateProgress: (chapterList: MutableList<BookChapter>, index: Int) -> Unit
         ) {
-            //正文
             val useReplace = AppConfig.exportUseReplace && book.getUseReplaceRule()
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            var chapterList: MutableList<BookChapter> = ArrayList()
-            appDb.bookChapterDao.getChapterList(book.bookUrl).forEachIndexed { index, chapter ->
-                if (scope.indexOf(index) >= 0) {
-                    chapterList.add(chapter)
-                }
-                if (scope.size == chapterList.size) {
-                    return@forEachIndexed
+
+            // scope → HashSet，O(1) 查找
+            val scopeSet = HashSet<Int>(scope.size)
+            for (s in scope) scopeSet.add(s)
+
+            // 一次扫描，命中即收集，收满即 break
+            val allScopedChapters = ArrayList<BookChapter>(scope.size)
+            for ((index, chapter) in appDb.bookChapterDao.getChapterList(book.bookUrl).withIndex()) {
+                if (index in scopeSet) {
+                    allScopedChapters.add(chapter)
+                    if (allScopedChapters.size == scope.size) break
                 }
             }
-            // val totalChapterNum = book.totalChapterNum / scope.size
-            if (chapterList.size == 0) {
+            if (allScopedChapters.isEmpty()) {
                 throw RuntimeException("书籍<${book.name}>(${epubBookIndex + 1})未找到章节信息")
             }
-            chapterList = chapterList.subList(
-                epubBookIndex * size,
-                if ((epubBookIndex + 1) * size > scope.size) scope.size else (epubBookIndex + 1) * size
-            )
+
+            // 切出当前 epub 负责的章节（保持原 subList 语义）
+            val startIndex = epubBookIndex * size
+            val endIndex = minOf((epubBookIndex + 1) * size, allScopedChapters.size)
+            val chapterList: MutableList<BookChapter> =
+                ArrayList(allScopedChapters.subList(startIndex, endIndex))
+
             chapterList.forEachIndexed { index, chapter ->
                 coroutineContext.ensureActive()
                 updateProgress(chapterList, index)
@@ -884,6 +933,8 @@ class ExportBookService : BaseService() {
             val paresNumOfEpub = paresNumOfEpub(scope.size, size)
             val result: MutableList<Pair<String, EpubBook>> = ArrayList(paresNumOfEpub)
             var contentModel = ""
+            // 封面只加载一次，N 个 epub 共享
+            val coverBitmap = loadCoverBitmap(book)
             for (i in 1..paresNumOfEpub) {
                 val filename = book.getExportFileName("epub", i)
                 doc?.let {
@@ -893,8 +944,8 @@ class ExportBookService : BaseService() {
                 epubBook.version = "2.0"
                 //set metadata
                 setEpubMetadata(book, epubBook)
-                //set cover
-                setCover(book, epubBook)
+                //set cover（复用预加载的 bitmap）
+                setCover(book, epubBook, coverBitmap)
                 //set css
                 contentModel = doc?.let {
                     setAssets(it, book, epubBook)
