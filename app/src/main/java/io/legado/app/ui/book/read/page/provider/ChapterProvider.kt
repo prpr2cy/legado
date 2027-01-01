@@ -159,26 +159,6 @@ object ChapterProvider {
     }
 
     /**
-     * 解析图片 style（从 imgSrc 的 ",{...}" 里提取）
-     */
-    private fun resolveImgStyle(src: String?, defaultStyle: String): String {
-        val idx = src?.indexOf(",{") ?: return defaultStyle
-        if (idx == -1) return defaultStyle
-        return try {
-            GSON.fromJsonObject<Map<String, Any>>(src.substring(idx + 1))
-                .getOrNull()
-                ?.get("style")
-                ?.toString()
-                ?.trim()
-                ?.uppercase()
-                ?.takeIf { allowedStyles.contains(it) }
-                ?: defaultStyle
-        } catch (e: Exception) {
-            defaultStyle
-        }
-    }
-
-    /**
      * 获取缩进字符数组（缓存）
      */
     private fun getIndentChars(): Array<String> {
@@ -269,7 +249,15 @@ object ChapterProvider {
                         sb.append(text.substring(start, matcher.start()))
                     }
                     val imgSrc = matcher.group(1)!!
-                    val imgStyle = resolveImgStyle(imgSrc, imageStyle)
+                    val imgStyle = imgSrc.indexOf(",{").takeIf { it != -1 }?.let { idx ->
+                        GSON.fromJsonObject<Map<String, Any>>(imgSrc.substring(idx + 1))
+                            .getOrNull()
+                            ?.get("style")
+                            ?.toString()
+                            ?.trim()
+                            ?.uppercase()
+                            ?.takeIf { allowedStyles.contains(it) }
+                    } ?: imageStyle
                     if (imgStyle.equals(Book.imgStyleText, true)) {
                         srcList.add(imgSrc)
                         sb.append(srcReplaceChar)
