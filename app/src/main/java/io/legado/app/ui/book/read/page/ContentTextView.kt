@@ -391,7 +391,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                         }
                     }
                     if (clickJs != null) {
-                        callBack.clickImg(clickJs, src)
+                        callBack.onClickImg(clickJs, src)
                     } else {
                         activity?.showDialogFragment(PhotoDialog())
                     }
@@ -852,6 +852,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         fun onImageLongPress(x: Float, y: Float, src: String)
         fun onCancelSelect()
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
-        fun clickImg(click: String, src: String)
+        fun onClickImg(click: String, src: String)
     }
 }

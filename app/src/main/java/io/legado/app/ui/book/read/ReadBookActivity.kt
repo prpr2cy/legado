@@ -1178,13 +1178,12 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    override fun clickImg(clickJs: String, src: String) {
+    override fun onClickImg(clickJs: String, src: String) {
         Coroutine.async(lifecycleScope,IO) {
             val source = ReadBook.bookSource ?: return@async
             val book = ReadBook.book ?: return@async
             val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex) ?: throw Exception("no find chapter")
             source.evalJS(clickJs) {
-                put("java", source)
                 put("book", book)
                 put("chapter", chapter)
                 put("result", src)

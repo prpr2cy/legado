@@ -394,9 +394,11 @@ class AnalyzeUrl(
         }
         val ips = parseIps(dnsIp!!)
         return client.newBuilder().run {
-            dns { hostname ->
-                ips ?: Dns.SYSTEM.lookup(hostname)
-            }
+            dns(object: Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return ips ?: Dns.SYSTEM.lookup(hostname)
+                }
+            })
             build()
         }
     }
