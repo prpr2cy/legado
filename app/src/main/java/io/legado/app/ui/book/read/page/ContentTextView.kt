@@ -377,23 +377,17 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
                 is ImageColumn -> if (AppConfig.previewImageByClick) {
                     val src = column.src
-                    val idx = src.indexOf(",{")
-                    var clickJs: String? = null 
-                    if (idx != -1) {
-                        clickJs = try {
-                            GSON.fromJsonObject<Map<String, Any>>(src.substring(idx + 1))
-                                .getOrNull()
-                                ?.get("click")
-                                ?.toString()
-                                ?.takeIf { it.isNotBlank() }
-                        } catch (e: Exception) {
-                            null 
-                        }
+                    var clickJs = src.indexOf(",{").takeIf { it != -1 }?.let { idx ->
+                        GSON.fromJsonObject<Map<String, Any>>(src.substring(idx + 1))
+                            .getOrNull()
+                            ?.get("click")
+                            ?.toString()
+                            ?.takeIf { it.isNotBlank() }
                     }
                     if (clickJs != null) {
                         callBack.onClickImg(clickJs, src)
                     } else {
-                        activity?.showDialogFragment(PhotoDialog())
+                        activity?.showDialogFragment(PhotoDialog(src))
                     }
                     handled = true
                 }

@@ -244,12 +244,13 @@ class AnalyzeUrl(
         }
         urlNoQuery = url
         when (method) {
-            RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH -> body?.let {
-                if (!it.isJson() && !it.isXml() && headerMap["Content-Type"].isNullOrEmpty()) {
-                    analyzeFields(it)
+            RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH -> {
+                body?.let {
+                    if (!it.isJson() && !it.isXml() && headerMap["Content-Type"].isNullOrEmpty()) {
+                        analyzeFields(it)
+                    }
                 }
             }
-
             RequestMethod.DELETE -> {
                 if (body == null) {
                     val pos = url.indexOf('?')
@@ -297,7 +298,11 @@ class AnalyzeUrl(
      * - 空值：c=（保留 = 号）
      * - 空段：a=1&&b
      */
-    private fun encodeParams(params: String, charsetName: String?, isQuery: Boolean): String {
+    private fun encodeParams(
+        params: String,
+        charsetName: String?,
+        isQuery: Boolean
+    ): String {
         val checkEncoded = charsetName.isNullOrEmpty()
         val charsetObj: Charset? = when {
             charsetName.isNullOrEmpty() -> Charsets.UTF_8
@@ -360,10 +365,25 @@ class AnalyzeUrl(
     private fun urlEncode(value: String, charset: Charset): String {
         return URLEncoder.encode(value, charset.name())
             .replace("+", "%20")
+            .replace("%2B", "+")
             .replace("%21", "!")
+            .replace("%24", "$")
             .replace("%27", "'")
             .replace("%28", "(")
             .replace("%29", ")")
+            .replace("%2C", ",")
+            .replace("%2F", "/")
+            .replace("%3A", ":")
+            .replace("%3B", ";")
+            .replace("%3F", "?")
+            .replace("%40", "@")
+            .replace("%5B", "[")
+            .replace("%5D", "]")
+            .replace("%5E", "^")
+            .replace("%60", "`")
+            .replace("%7B", "{")
+            .replace("%7C", "|")
+            .replace("%7D", "}")
     }
 
     /**

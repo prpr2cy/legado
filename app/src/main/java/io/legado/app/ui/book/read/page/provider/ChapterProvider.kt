@@ -234,11 +234,15 @@ object ChapterProvider {
                         sb.append(text.substring(start, matcher.start()))
                     }
                     val imgSrc = matcher.group(1)!!
-                    val imgStyle = AppPattern.imgStyleRegex.find(imgSrc)
-                        ?.groupValues?.get(1)
-                        ?.trim()?.uppercase()
-                        ?.takeIf { allowedStyles.contains(it) }
-                        ?: imageStyle
+                    val imgStyle = imgSrc.indexOf(",{").takeIf { it != -1 }?.let { idx ->
+                        GSON.fromJsonObject<Map<String, Any>>(imgSrc.substring(idx + 1))
+                            .getOrNull()
+                            ?.get("style")
+                            ?.toString()
+                            ?.trim()
+                            ?.uppercase()
+                            ?.takeIf { allowedStyles.contains(it) }
+                    } ?: imageStyle
                     if (imgStyle.equals(Book.imgStyleText, true)) {
                         srcList.add(imgSrc)
                         sb.append(srcReplaceChar)
