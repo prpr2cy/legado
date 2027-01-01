@@ -375,7 +375,12 @@ class ReadBookActivity : BaseReadBookActivity(),
                         ?: return@launch
                 binding.readMenu.runMenuOut()
                 showDialogFragment(
-                    ChangeChapterSourceDialog(book.name, book.author, chapter.index, chapter.title)
+                    ChangeChapterSourceDialog(
+                        book.name,
+                        book.author,
+                        chapter.index,
+                        chapter.title
+                    )
                 )
             }
 
@@ -1170,6 +1175,22 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
                 noButton()
             }
+        }
+    }
+
+    override fun clickImg(clickJs: String, src: String) {
+        Coroutine.async(lifecycleScope,IO) {
+            val source = ReadBook.bookSource ?: return@async
+            val book = ReadBook.book ?: return@async
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex) ?: throw Exception("no find chapter")
+            source.evalJS(clickJs) {
+                put("java", source)
+                put("book", book)
+                put("chapter", chapter)
+                put("result", src)
+            }
+        }.onError {
+            AppLog.put("执行图片链接click代码出错\n${it.localizedMessage}", it, true)
         }
     }
 

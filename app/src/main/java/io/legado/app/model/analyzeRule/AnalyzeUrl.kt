@@ -21,19 +21,20 @@ import io.legado.app.help.http.*
 import io.legado.app.help.http.CookieManager.mergeCookies
 import io.legado.app.utils.*
 import kotlinx.coroutines.runBlocking
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.net.InetAddress
 import java.net.URLEncoder
+import java.nio.charset.Charset
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
-/**
- * Created by GKF on 2018/1/24.
- * 搜索URL规则解析
- */
 @Suppress("unused", "MemberVisibilityCanBePrivate")
 @Keep
 @SuppressLint("DefaultLocale")
@@ -52,6 +53,9 @@ class AnalyzeUrl(
     companion object {
         val paramPattern: Pattern = Pattern.compile("\\s*,\\s*(?=\\{)")
         private val pagePattern = Pattern.compile("<(.*?)>")
+        // Cronet 场景下用的 ip 缓存
+        val customIp by lazy { ConcurrentHashMap<String, String>() }
+
         @JvmStatic
         @JvmOverloads
         fun build(
@@ -73,8 +77,8 @@ class AnalyzeUrl(
         private set
     val headerMap = LinkedHashMap<String, String>()
     private var urlNoQuery: String = ""
-    private var queryStr: String? = null
-    private val fieldMap = LinkedHashMap<String, MutableList<String>>()
+    private var encodedQuery: String? = null
+    private var encodedForm: String? = null
     private var charset: String? = null
     private var method = RequestMethod.GET
     private var proxy: String? = null
@@ -82,6 +86,7 @@ class AnalyzeUrl(
     private var ignoreHeader: Boolean = false
     private var useWebView: Boolean = false
     private var webJs: String? = null
+    private var dnsIp: String? = null
     private var isWebUrl: Boolean = false
     private val enabledCookieJar = source?.enabledCookieJar ?: false
     private val domain: String
@@ -174,7 +179,7 @@ class AnalyzeUrl(
             val matcher = pagePattern.matcher(ruleUrl)
             while (matcher.find()) {
                 val pages = matcher.group(1)!!.split(",")
-                ruleUrl = if (page < pages.size) { //pages[pages.size - 1]等同于pages.last()
+                ruleUrl = if (page < pages.size) {
                     ruleUrl.replace(matcher.group(), pages[page - 1].trim { it <= ' ' })
                 } else {
                     ruleUrl.replace(matcher.group(), pages.last().trim { it <= ' ' })
@@ -225,6 +230,7 @@ class AnalyzeUrl(
                     retry = option.getRetry()
                     useWebView = option.useWebView()
                     webJs = option.getWebJs()
+                    dnsIp = option.getDnsIp()
                     option.getJs()?.let { jsStr ->
                         evalJS(jsStr, url)?.toString()?.let {
                             if (it.isAbsUrl() || it.isDataUrl()) {
@@ -248,7 +254,7 @@ class AnalyzeUrl(
                 if (body == null) {
                     val pos = url.indexOf('?')
                     if (pos != -1) {
-                        analyzeFields(url.substring(pos + 1))
+                        analyzeQuery(url.substring(pos + 1))
                         urlNoQuery = url.substring(0, pos)
                     }
                 } else {
@@ -263,7 +269,7 @@ class AnalyzeUrl(
             else -> {
                 val pos = url.indexOf('?')
                 if (pos != -1) {
-                    analyzeFields(url.substring(pos + 1))
+                    analyzeQuery(url.substring(pos + 1))
                     urlNoQuery = url.substring(0, pos)
                 }
             }
@@ -271,31 +277,128 @@ class AnalyzeUrl(
     }
 
     /**
-     * 解析QueryMap <key>=<value>
-     * name=
-     * name=name
-     * name=<BASE64> eg name=bmFtZQ==
+     * 编码 form 体（POST/PUT/PATCH/DELETE 的 body）
      */
     private fun analyzeFields(fieldsTxt: String) {
-        queryStr = fieldsTxt
-        val queryS = fieldsTxt.splitNotBlank("&")
-        for (query in queryS) {
-            val queryPair = query.splitNotBlank("=", limit = 2)
-            val key = queryPair[0]
-            val value = queryPair.getOrNull(1) ?: ""
+        encodedForm = encodeParams(fieldsTxt, charset, false)
+    }
 
-            // 编码处理
-            val encodedValue = when {
-                charset.isNullOrEmpty() -> {
-                    if (NetworkUtils.hasUrlEncoded(value)) value
-                    else URLEncoder.encode(value, "UTF-8")
-                }
-                charset == "escape" -> EncoderUtils.escape(value)
-                else -> URLEncoder.encode(value, charset)
+    /**
+     * 编码 query（GET/HEAD/DELETE 的 URL query）
+     */
+    private fun analyzeQuery(query: String) {
+        encodedQuery = encodeParams(query, charset, true)
+    }
+
+    /**
+     * 逐字符扫描编码，支持：
+     * - 多值：a=1&a=2
+     * - 无值：b（保留无 = 号）
+     * - 空值：c=（保留 = 号）
+     * - 空段：a=1&&b
+     */
+    private fun encodeParams(params: String, charsetName: String?, isQuery: Boolean): String {
+        val checkEncoded = charsetName.isNullOrEmpty()
+        val charsetObj: Charset? = when {
+            charsetName.isNullOrEmpty() -> Charsets.UTF_8
+            charsetName == "escape" -> null
+            else -> Charset.forName(charsetName)
+        }
+        val len = params.length
+        val sb = StringBuilder()
+        var pos = 0
+        while (pos <= len) {
+            if (sb.isNotEmpty()) {
+                sb.append("&")
+            }
+            var ampOffset = params.indexOf("&", pos)
+            if (ampOffset == -1) {
+                ampOffset = len
+            }
+            val eqOffset = params.indexOf("=", pos)
+            val key: String
+            val value: String?
+            if (eqOffset == -1 || eqOffset > ampOffset) {
+                key = params.substring(pos, ampOffset)
+                value = null
+            } else {
+                key = params.substring(pos, eqOffset)
+                value = params.substring(eqOffset + 1, ampOffset)
+            }
+            sb.appendEncoded(key, checkEncoded, charsetObj)
+            if (value != null) {
+                sb.append("=")
+                sb.appendEncoded(value, checkEncoded, charsetObj)
+            }
+            pos = ampOffset + 1
+        }
+        return sb.toString()
             }
 
-            // 支持多值：如果key已存在，添加到列表
-            fieldMap.getOrPut(key) { mutableListOf() }.add(encodedValue)
+    private fun StringBuilder.appendEncoded(
+        value: String,
+        checkEncoded: Boolean,
+        charset: Charset?
+    ) {
+        if (checkEncoded && NetworkUtils.hasUrlEncoded(value)) {
+            append(value)
+        } else if (charset == null) {
+            append(EncoderUtils.escape(value))
+        } else {
+            append(urlEncode(value, charset))
+        }
+    }
+
+    /**
+     * URLEncoder.encode 默认保留 A-Za-z0-9-._*，空格 → "+"，其余 → "%XX"。
+     * 这里把 URL 常见字符替换回原样
+     * 1. "+" → "%20"（空格，先做）
+     * 2. "%2B" → "+"（字面值 +，后做，避免被第 1 步吃掉）
+     *
+     * 故意不替换 "%25"(%)、"%"26(&)、"%3D"(=)，避免破坏 query 结构。
+     */
+    private fun urlEncode(value: String, charset: Charset): String {
+        return URLEncoder.encode(value, charset.name())
+            .replace("+", "%20")
+            .replace("%21", "!")
+            .replace("%27", "'")
+            .replace("%28", "(")
+            .replace("%29", ")")
+    }
+
+    /**
+     * 手动解析 dnsIp（"1.2.3.4,5.6.7.8"）为 InetAddress 列表
+     */
+    private fun parseIps(dnsIp: String): List<InetAddress>? {
+        return try {
+            dnsIp.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { InetAddress.getByName(it) }
+                .takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+
+    /**
+     * 按 dnsIp 创建自定义 client
+     */
+    private fun getClient(): OkHttpClient {
+        val client = getProxyClient(proxy)
+        if (dnsIp == null) return client
+        // Cronet 走 interceptor，通过 customIp 传 IP
+        if (AppConfig.isCronet) {
+            customIp[urlNoQuery] = dnsIp!!
+        }
+        val ips = parseIps(dnsIp!!)
+        return client.newBuilder().run {
+            val inetAddress = dnsIp!!.parseIpsFromString()
+            dns { hostname ->
+                ips ?: Dns.SYSTEM.lookup(hostname)
+            }
+            build()
         }
     }
 
@@ -308,11 +411,10 @@ class AnalyzeUrl(
                 url(urlNoQuery)
                 val contentType = headerMap["Content-Type"]
                 val body = body
-                if (fieldMap.isNotEmpty() || body.isNullOrBlank()) {
-                    postForm(fieldMap, true)
+                if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
+                    postForm(encodedForm ?: "")
                 } else if (!contentType.isNullOrBlank()) {
-                    val requestBody = body!!.toRequestBody(contentType.toMediaType())
-                    post(requestBody)
+                    post(body!!.toRequestBody(contentType.toMediaType()))
                 } else {
                     postJson(body!!)
                 }
@@ -322,11 +424,10 @@ class AnalyzeUrl(
                 url(urlNoQuery)
                 val contentType = headerMap["Content-Type"]
                 val body = body
-                if (fieldMap.isNotEmpty() || body.isNullOrBlank()) {
-                    putForm(fieldMap, true)
+                if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
+                    putForm(encodedForm ?: "")
                 } else if (!contentType.isNullOrBlank()) {
-                    val requestBody = body!!.toRequestBody(contentType.toMediaType())
-                    put(requestBody)
+                    put(body!!.toRequestBody(contentType.toMediaType()))
                 } else {
                     putJson(body!!)
                 }
@@ -336,11 +437,10 @@ class AnalyzeUrl(
                 url(urlNoQuery)
                 val contentType = headerMap["Content-Type"]
                 val body = body
-                if (fieldMap.isNotEmpty() || body.isNullOrBlank()) {
-                    patchForm(fieldMap, true)
+                if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
+                    patchForm(encodedForm ?: "")
                 } else if (!contentType.isNullOrBlank()) {
-                    val requestBody = body!!.toRequestBody(contentType.toMediaType())
-                    patch(requestBody)
+                    patch(body!!.toRequestBody(contentType.toMediaType()))
                 } else {
                     patchJson(body!!)
                 }
@@ -349,17 +449,16 @@ class AnalyzeUrl(
             RequestMethod.DELETE -> {
                 val contentType = headerMap["Content-Type"]
                 val body = body
-                if (body == null && fieldMap.isEmpty()) {
+                if (body == null && encodedQuery.isNullOrEmpty()) {
                     delete(urlNoQuery)
-                } else if (body == null && fieldMap.isNotEmpty()) {
-                    delete(urlNoQuery, fieldMap, true)
-                } else if (fieldMap.isNotEmpty() || body.isNullOrBlank()) {
+                } else if (body == null && !encodedQuery.isNullOrEmpty()) {
+                    delete(urlNoQuery, encodedQuery)
+                } else if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
                     url(urlNoQuery)
-                    deleteForm(fieldMap, true)
+                    deleteForm(encodedForm ?: "")
                 } else if (!contentType.isNullOrBlank()) {
                     url(urlNoQuery)
-                    val requestBody = body!!.toRequestBody(contentType.toMediaType())
-                    delete(requestBody)
+                    delete(body!!.toRequestBody(contentType.toMediaType()))
                 } else {
                     url(urlNoQuery)
                     deleteJson(body!!)
@@ -367,10 +466,10 @@ class AnalyzeUrl(
             }
 
             RequestMethod.HEAD -> {
-                head(urlNoQuery, fieldMap, true)
+                head(urlNoQuery, encodedQuery)
             }
 
-            else -> get(urlNoQuery, fieldMap, true)
+            else -> get(urlNoQuery, encodedQuery)
         }
     }
 
@@ -428,25 +527,26 @@ class AnalyzeUrl(
         useWebView: Boolean = true,
         skipRateLimit: Boolean = false
     ): StrResponse {
+        if (type != null) {
+            return StrResponse(url, HexUtil.encodeHexStr(getByteArrayAwait()))
+        }
         if (skipRateLimit) {
-            return getStrResponseAwait2(jsStr, sourceRegex, useWebView)
+            return StrResponseAwait(jsStr, sourceRegex, useWebView)
         }
         rateLimiter.withLimit {
-            return getStrResponseAwait2(jsStr, sourceRegex, useWebView)
+            return StrResponseAwait(jsStr, sourceRegex, useWebView)
         }
     }
 
-    suspend fun getStrResponseAwait2(
+    suspend fun StrResponseAwait(
         jsStr: String? = null,
         sourceRegex: String? = null,
         useWebView: Boolean = true
     ): StrResponse {
-        if (type != null) {
-            return StrResponse(url, HexUtil.encodeHexStr(getByteArrayAwait()))
-        }
         if (ignoreHeader != true) {
             setCookie()
         }
+        val startTime = System.currentTimeMillis()
         val strResponse: StrResponse
         try {
             if (this.useWebView && useWebView
@@ -454,11 +554,11 @@ class AnalyzeUrl(
 
                 strResponse = when (method) {
                     RequestMethod.POST -> {
-                        val res = getProxyClient(proxy).newCallStrResponse(retry) {
+                        val res = getClient().newCallStrResponse(retry) {
                             addHeaders(headerMap)
                             url(urlNoQuery)
-                            if (fieldMap.isNotEmpty() || body.isNullOrBlank()) {
-                                postForm(fieldMap, true)
+                            if (!encodedForm.isNullOrEmpty() || body.isNullOrBlank()) {
+                                postForm(encodedForm ?: "")
                             } else {
                                 postJson(body)
                             }
@@ -482,7 +582,7 @@ class AnalyzeUrl(
                     ).getStrResponse()
                 }
             } else {
-                strResponse = getProxyClient(proxy).newCallStrResponse(retry) {
+                strResponse = getClient().newCallStrResponse(retry) {
                     addHeaders(headerMap)
                     setHttpMethod()
                 }.let {
@@ -493,6 +593,8 @@ class AnalyzeUrl(
                     } else it
                 }
             }
+            val connectionTime = System.currentTimeMillis() - startTime
+            strResponse.putCallTime(connectionTime.toInt())
             return strResponse
         } catch (e: Exception) {
             return StrResponse(url, e.message)
@@ -518,11 +620,10 @@ class AnalyzeUrl(
             if (ignoreHeader != true) {
                 setCookie()
             }
-            val response = getProxyClient(proxy).newCallResponse(retry) {
+            return getClient().newCallResponse(retry) {
                 addHeaders(headerMap)
                 setHttpMethod()
             }
-            return response
         }
     }
 
@@ -537,8 +638,7 @@ class AnalyzeUrl(
         val dataUriFindResult = AppPattern.dataUriRegex.find(urlNoQuery)
         if (dataUriFindResult != null) {
             val dataUriBase64 = dataUriFindResult.groupValues[1]
-            val byteArray = Base64.decode(dataUriBase64, Base64.DEFAULT)
-            return byteArray
+            return Base64.decode(dataUriBase64, Base64.DEFAULT)
         }
         return null
     }
@@ -691,6 +791,10 @@ class AnalyzeUrl(
          **/
         private var webJs: String? = null,
         /**
+         * 自定义的域名ip
+         **/
+        private var dnsIp: String? = null,
+        /**
          * 解析完url参数时执行的js
          * 执行结果会赋值给url
          */
@@ -704,41 +808,31 @@ class AnalyzeUrl(
             method = if (value.isNullOrBlank()) null else value
         }
 
-        fun getMethod(): String? {
-            return method
-        }
+        fun getMethod(): String? = method
 
         fun setCharset(value: String?) {
             charset = if (value.isNullOrBlank()) null else value
         }
 
-        fun getCharset(): String? {
-            return charset
-        }
+        fun getCharset(): String? = charset
 
         fun setOrigin(value: String?) {
             origin = if (value.isNullOrBlank()) null else value
         }
 
-        fun getOrigin(): String? {
-            return origin
-        }
+        fun getOrigin(): String? = origin
 
         fun setRetry(value: String?) {
             retry = if (value.isNullOrEmpty()) null else value.toIntOrNull()
         }
 
-        fun getRetry(): Int {
-            return retry ?: 0
-        }
+        fun getRetry(): Int = retry ?: 0
 
         fun setType(value: String?) {
             type = if (value.isNullOrBlank()) null else value
         }
 
-        fun getType(): String? {
-            return type
-        }
+        fun getType(): String? = type
 
         fun ignoreHeader(boolean: Boolean) {
             ignore = if (boolean) true else null
@@ -797,24 +891,25 @@ class AnalyzeUrl(
             webJs = if (value.isNullOrBlank()) null else value
         }
 
-        fun getWebJs(): String? {
-            return webJs
+        fun getWebJs(): String? = webJs
+
+        fun setDnsIp(value: String?) {
+            dnsIp = if (value.isNullOrBlank()) null else value
         }
+
+        fun getDnsIp(): String? = dnsIp
 
         fun setJs(value: String?) {
             js = if (value.isNullOrBlank()) null else value
         }
 
-        fun getJs(): String? {
-            return js
-        }
+        fun getJs(): String? = js
 
         fun setServerID(value: String?) {
             serverID = if (value.isNullOrBlank()) null else value.toLong()
         }
 
-        fun getServerID(): Long? {
-            return serverID
+        fun getServerID(): Long? = serverID
         }
     }
 

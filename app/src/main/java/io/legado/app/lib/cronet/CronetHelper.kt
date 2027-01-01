@@ -5,9 +5,11 @@ package io.legado.app.lib.cronet
 
 import androidx.annotation.Keep
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.AppPattern
 import io.legado.app.help.http.CookieManager.cookieJarHeader
 import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.model.analyzeRule.AnalyzeUrl.Companion.customIp
 import io.legado.app.utils.DebugLog
 import io.legado.app.utils.externalCache
 import okhttp3.Headers
@@ -75,7 +77,7 @@ fun buildRequest(request: Request, callback: UrlRequest.Callback): UrlRequest? {
     val headers: Headers = request.headers
     val requestBody = request.body
     return cronetEngine?.newUrlRequestBuilder(
-        url,
+        customHost(url),
         callback,
         okHttpClient.dispatcher.executorService
     )?.apply {
@@ -103,6 +105,11 @@ fun buildRequest(request: Request, callback: UrlRequest.Callback): UrlRequest? {
         }
     }?.build()
 
+private fun customHost(url: String): String {
+    val urlIp = customIp.remove(url)
+    if (urlIp == null) return url
+    val host = AppPattern.domainRegex.find(url)?.groupValues?.getOrNull(1) ?: return url
+    return url.replaceFirst(host, urlIp)
 }
 
 private fun disableCertificateVerify() {

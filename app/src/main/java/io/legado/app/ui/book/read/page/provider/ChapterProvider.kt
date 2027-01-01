@@ -234,7 +234,7 @@ object ChapterProvider {
                         sb.append(text.substring(start, matcher.start()))
                     }
                     val imgSrc = matcher.group(1)!!
-                    val imgStyle = AppPattern.imgStyRegex.find(imgSrc)
+                    val imgStyle = AppPattern.imgStyleRegex.find(imgSrc)
                         ?.groupValues?.get(1)
                         ?.trim()?.uppercase()
                         ?.takeIf { allowedStyles.contains(it) }

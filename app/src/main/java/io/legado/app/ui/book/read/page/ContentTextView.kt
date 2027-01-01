@@ -376,7 +376,25 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 }
 
                 is ImageColumn -> if (AppConfig.previewImageByClick) {
-                    activity?.showDialogFragment(PhotoDialog(column.src))
+                    val src = column.src
+                    val idx = src.indexOf(",{")
+                    var clickJs: String? = null 
+                    if (idx != -1) {
+                        clickJs = try {
+                            GSON.fromJsonObject<Map<String, Any>>(src.substring(jsonStart + 1))
+                                .getOrNull()
+                                ?.get("click")
+                                ?.toString()
+                                ?.takeIf { it.isNotBlank() }
+                        } catch (e: Exception) {
+                            null 
+                        }
+                    }
+                    if (clickJs != null) {
+                        callBack.clickImg(clickJs, src)
+                    } else {
+                        activity?.showDialogFragment(PhotoDialog())
+                    }
                     handled = true
                 }
             }
@@ -834,5 +852,6 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         fun onImageLongPress(x: Float, y: Float, src: String)
         fun onCancelSelect()
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
+        fun clickImg(click: String, src: String)
     }
 }
