@@ -12,6 +12,10 @@ import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import java.io.IOException
 
