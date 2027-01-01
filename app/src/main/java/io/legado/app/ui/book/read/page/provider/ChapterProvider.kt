@@ -149,24 +149,8 @@ object ChapterProvider {
     var doublePage = false
         private set
 
-    private data class IndentCache(val source: String, val chars: Array<String>)
-
-    @Volatile
-    private var indentCache: IndentCache? = null
-
     init {
         upStyle()
-    }
-
-    /**
-     * 获取缩进字符数组（缓存）
-     */
-    private fun getIndentChars(): Array<String> {
-        val indent = ReadBookConfig.paragraphIndent
-        indentCache?.let { if (it.source == indent) return it.chars }
-        val chars = indent.toStringArray()
-        indentCache = IndentCache(indent, chars)
-        return chars
     }
 
     /**
@@ -179,7 +163,6 @@ object ChapterProvider {
         bookContent: BookContent,
         chapterSize: Int,
     ): TextChapter {
-        beforeLineIsImage = false
         val contents = bookContent.textList
         val imageStyle = book.getImageStyle()
         val isTextImageStyle = imageStyle.equals(Book.imgStyleText, true)
@@ -686,8 +669,7 @@ object ChapterProvider {
             return
         }
         val bodyIndent = ReadBookConfig.paragraphIndent
-        val indentChars = getIndentChars()
-        for (char in indentChars) {
+        for (char in bodyIndent.toStringArray()) {
             val x1 = x + indentCharWidth
             textLine.addColumn(
                 TextColumn(
@@ -745,21 +727,21 @@ object ChapterProvider {
         val gapCount = if (useSpace) spaceSize else lastIndex
         val d = if (gapCount > 0) residualWidth / gapCount else 0f
 
-            var x = startX
+        var x = startX
         for (index in words.indices) {
             val char = words[index]
-                val cw = widths[index]
+            val cw = widths[index]
             val x1 = if (useSpace) {
                 if (char == " " && index != lastIndex) x + cw + d else x + cw
-                } else {
+            } else {
                 if (index != lastIndex) x + cw + d else x + cw
-                }
-                addCharToLine(
-                    book, absStartX, textLine, char,
-                x, x1, index == lastIndex, srcList
-                )
-                x = x1
             }
+            addCharToLine(
+                book, absStartX, textLine, char,
+                x, x1, index == lastIndex, srcList
+            )
+            x = x1
+        }
         exceed(absStartX, textLine, words)
     }
 
@@ -807,12 +789,11 @@ object ChapterProvider {
         val textWidthList = ArrayList<Float>(size)
         val lastIndex = text.length - 1
         for (i in 0 until size) {
-            val c = text[i]
-            if (c.isLowSurrogate()) continue
+            if (text[i].isLowSurrogate()) continue
             val char = if (i < lastIndex && text[i + 1].isLowSurrogate()) {
                 text.substring(i, i + 2)
             } else {
-                c.toString()
+                text[i].toString()
             }
             val w = textWidths[i]
             if (w == 0f && textWidthList.isNotEmpty()) {
