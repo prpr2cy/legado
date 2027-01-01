@@ -53,9 +53,7 @@ object ChapterProvider {
     )
 
     private val isScroll: Boolean
-        get() {
-            return ReadBook.pageAnim() == 3
-        }
+        get() = ReadBook.pageAnim() == 3
 
     @JvmStatic
     private var beforeLineIsImage = false
@@ -151,8 +149,44 @@ object ChapterProvider {
     var doublePage = false
         private set
 
+    private data class IndentCache(val source: String, val chars: Array<String>)
+
+    @Volatile
+    private var indentCache: IndentCache? = null
+
     init {
         upStyle()
+    }
+
+    /**
+     * 解析图片 style（从 imgSrc 的 ",{...}" 里提取）
+     */
+    private fun resolveImgStyle(src: String, defaultStyle: String): String {
+        val idx = src.indexOf(",{")
+        if (idx == -1) return defaultStyle
+        return try {
+            GSON.fromJsonObject<Map<String, Any>>(src.substring(idx + 1))
+                .getOrNull()
+                ?.get("style")
+                ?.toString()
+                ?.trim()
+                ?.uppercase()
+                ?.takeIf { allowedStyles.contains(it) }
+                ?: defaultStyle
+        } catch (e: Exception) {
+            defaultStyle
+        }
+    }
+
+    /**
+     * 获取缩进字符数组（缓存）
+     */
+    private fun getIndentChars(): Array<String> {
+        val indent = ReadBookConfig.paragraphIndent
+        indentCache?.let { if (it.source == indent) return it.chars }
+        val chars = indent.toStringArray()
+        indentCache = IndentCache(indent, chars)
+        return chars
     }
 
     /**
@@ -165,6 +199,7 @@ object ChapterProvider {
         bookContent: BookContent,
         chapterSize: Int,
     ): TextChapter {
+        beforeLineIsImage = false
         val contents = bookContent.textList
         val imageStyle = book.getImageStyle()
         val isTextImageStyle = imageStyle.equals(Book.imgStyleText, true)
@@ -234,15 +269,7 @@ object ChapterProvider {
                         sb.append(text.substring(start, matcher.start()))
                     }
                     val imgSrc = matcher.group(1)!!
-                    val imgStyle = imgSrc.indexOf(",{").takeIf { it != -1 }?.let { idx ->
-                        GSON.fromJsonObject<Map<String, Any>>(imgSrc.substring(idx + 1))
-                            .getOrNull()
-                            ?.get("style")
-                            ?.toString()
-                            ?.trim()
-                            ?.uppercase()
-                            ?.takeIf { allowedStyles.contains(it) }
-                    } ?: imageStyle
+                    val imgStyle = resolveImgStyle(imgSrc, imageStyle)
                     if (imgStyle.equals(Book.imgStyleText, true)) {
                         srcList.add(imgSrc)
                         sb.append(srcReplaceChar)
@@ -491,6 +518,7 @@ object ChapterProvider {
         var absStartX = x
         var durY = y
         if (beforeLineIsImage) {
+            // 上一元素是图片，本段文本前加间距
             durY += textHeight * (lineSpacingExtra + paragraphSpacing.toFloat() / 10f - 1f)
             beforeLineIsImage = false
         }
@@ -670,7 +698,8 @@ object ChapterProvider {
             return
         }
         val bodyIndent = ReadBookConfig.paragraphIndent
-        for (char in bodyIndent.toStringArray()) {
+        val indentChars = getIndentChars()
+        for (char in indentChars) {
             val x1 = x + indentCharWidth
             textLine.addColumn(
                 TextColumn(
@@ -716,38 +745,33 @@ object ChapterProvider {
             return
         }
         val residualWidth = visibleWidth - desiredWidth
-        val spaceSize = text.count { it == ' ' }
         val (words, widths) = getStringArrayAndTextWidths(text, textWidths, textPaint)
-        if (spaceSize > 1) {
-            val d = residualWidth / spaceSize
+        val lastIndex = words.lastIndex
+        // 统计空格数量
+        var spaceSize = 0
+        for (i in 0..lastIndex) {
+            if (words[i] == " ") spaceSize++
+        }
+        val useSpace = spaceSize > 1
+        // 单字符行时 gapCount=0，避免 Infinity
+        val gapCount = if (useSpace) spaceSize else lastIndex
+        val d = if (gapCount > 0) residualWidth / gapCount else 0f
+
             var x = startX
-            words.forEachIndexed { index, char ->
+        for (index in words.indices) {
+            val char = words[index]
                 val cw = widths[index]
-                val x1 = if (char == " ") {
-                    if (index != words.lastIndex) (x + cw + d) else (x + cw)
+            val x1 = if (useSpace) {
+                if (char == " " && index != lastIndex) x + cw + d else x + cw
                 } else {
-                    (x + cw)
+                if (index != lastIndex) x + cw + d else x + cw
                 }
                 addCharToLine(
                     book, absStartX, textLine, char,
-                    x, x1, index + 1 == words.size, srcList
+                x, x1, index == lastIndex, srcList
                 )
                 x = x1
             }
-        } else {
-            val gapCount: Int = words.lastIndex
-            val d = residualWidth / gapCount
-            var x = startX
-            words.forEachIndexed { index, char ->
-                val cw = widths[index]
-                val x1 = if (index != words.lastIndex) (x + cw + d) else (x + cw)
-                addCharToLine(
-                    book, absStartX, textLine, char,
-                    x, x1, index + 1 == words.size, srcList
-                )
-                x = x1
-            }
-        }
         exceed(absStartX, textLine, words)
     }
 
@@ -768,10 +792,15 @@ object ChapterProvider {
         val indentLength = ReadBookConfig.paragraphIndent.length
         var x = startX
         val (words, widths) = getStringArrayAndTextWidths(text, textWidths, textPaint)
-        words.forEachIndexed { index, char ->
+        val lastIndex = words.lastIndex
+        for (index in words.indices) {
+            val char = words[index]
             val cw = widths[index]
             val x1 = x + cw
-            addCharToLine(book, absStartX, textLine, char, x, x1, index + 1 == words.size, srcList)
+            addCharToLine(
+                book, absStartX, textLine, char,
+                x, x1, index == lastIndex, srcList
+            )
             x = x1
             if (hasIndent && index == indentLength - 1) {
                 textLine.indentWidth = x
@@ -785,21 +814,20 @@ object ChapterProvider {
         textWidths: List<Float>,
         textPaint: TextPaint
     ): Pair<List<String>, List<Float>> {
-        val charArray = text.toCharArray()
-        val strList = ArrayList<String>()
-        val textWidthList = ArrayList<Float>()
-        val lastIndex = charArray.lastIndex
-        for (i in textWidths.indices) {
-            if (charArray[i].isLowSurrogate()) {
-                continue
-            }
-            val char = if (i + 1 <= lastIndex && charArray[i + 1].isLowSurrogate()) {
-                charArray[i].toString() + charArray[i + 1].toString()
+        val size = textWidths.size
+        val strList = ArrayList<String>(size)
+        val textWidthList = ArrayList<Float>(size)
+        val lastIndex = text.length - 1
+        for (i in 0 until size) {
+            val c = text[i]
+            if (c.isLowSurrogate()) continue
+            val char = if (i < lastIndex && text[i + 1].isLowSurrogate()) {
+                text.substring(i, i + 2)
             } else {
-                charArray[i].toString()
+                c.toString()
             }
             val w = textWidths[i]
-            if (w == 0f && textWidthList.size > 0) {
+            if (w == 0f && textWidthList.isNotEmpty()) {
                 textWidthList[textWidthList.lastIndex] = textPaint.measureText(strList.last())
                 textWidthList.add(textPaint.measureText(char))
             } else {
@@ -858,16 +886,17 @@ object ChapterProvider {
      */
     private fun exceed(absStartX: Int, textLine: TextLine, words: List<String>) {
         val visibleEnd = absStartX + visibleWidth
-        val endX = textLine.columns.lastOrNull()?.end ?: return
-        if (endX > visibleEnd) {
-            val cc = (endX - visibleEnd) / words.size
-            for (i in 0..words.lastIndex) {
-                textLine.getColumnReverseAt(i).let {
-                    val py = cc * (words.size - i)
-                    it.start = it.start - py
-                    it.end = it.end - py
-                }
-            }
+        val columns = textLine.columns
+        val endX = columns.lastOrNull()?.end ?: return
+        if (endX <= visibleEnd) return
+        val wordSize = words.size
+        val cc = (endX - visibleEnd) / wordSize
+        val colSize = columns.size
+        for (i in 0 until wordSize) {
+            val col = columns[colSize - 1 - i]
+            val py = cc * (wordSize - i)
+            col.start -= py
+            col.end -= py
         }
     }
 
