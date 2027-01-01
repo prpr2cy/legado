@@ -161,8 +161,8 @@ object ChapterProvider {
     /**
      * 解析图片 style（从 imgSrc 的 ",{...}" 里提取）
      */
-    private fun resolveImgStyle(src: String, defaultStyle: String): String {
-        val idx = src.indexOf(",{")
+    private fun resolveImgStyle(src: String?, defaultStyle: String): String {
+        val idx = src?.indexOf(",{") ?: return defaultStyle
         if (idx == -1) return defaultStyle
         return try {
             GSON.fromJsonObject<Map<String, Any>>(src.substring(idx + 1))
