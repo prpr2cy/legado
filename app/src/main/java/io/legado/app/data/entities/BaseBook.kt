@@ -1,6 +1,5 @@
 package io.legado.app.data.entities
 
-import io.legado.app.data.appDb
 import io.legado.app.help.RuleBigDataHelp
 import io.legado.app.model.analyzeRule.RuleDataInterface
 import io.legado.app.utils.GSON
@@ -51,9 +50,4 @@ interface BaseBook : RuleDataInterface {
         }
         return kindList
     }
-
-    fun getChapterList(): List<BookChapter> {
-        return appDb.bookChapterDao.getChapterList(bookUrl)
-    }
-
 }

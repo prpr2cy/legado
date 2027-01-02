@@ -11,7 +11,9 @@ import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppConst.dateFormat
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppPattern
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.BaseSource
+import io.legado.app.data.entities.BookChapter
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.BackstageWebView
@@ -1132,7 +1134,6 @@ interface JsExtensions : JsEncodeUtils {
         return replaceFont(text, errorQueryTTF, correctQueryTTF, false)
     }
 
-
     /**
      * 章节数转数字
      */
@@ -1145,13 +1146,16 @@ interface JsExtensions : JsEncodeUtils {
         return s
     }
 
-
     fun toURL(urlStr: String): JsURL {
         return JsURL(urlStr)
     }
 
     fun toURL(url: String, baseUrl: String? = null): JsURL {
         return JsURL(url, baseUrl)
+    }
+
+    fun getChapterList(bookUrl: String?): List<BookChapter> {
+        return appDb.bookChapterDao.getChapterList(bookUrl ?: "")
     }
 
     /**
