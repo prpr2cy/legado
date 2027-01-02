@@ -753,7 +753,7 @@ class ExportBookService : BaseService() {
                         ?.uppercase()
                         ?.takeIf { allowedStyles.contains(it) }
                 } ?: imageStyle
-                val newTag = "<img class=\"$style\" src=\"../$href\"/>"
+                val newTag = "<img class=\"${style.lowsercase()}\" src=\"../$href\"/>"
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(newTag))
             }
             matcher.appendTail(sb)
