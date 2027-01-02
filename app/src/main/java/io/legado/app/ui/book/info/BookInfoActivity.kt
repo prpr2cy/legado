@@ -170,8 +170,7 @@ class BookInfoActivity :
             R.id.menu_share_it -> {
                 viewModel.getBook()?.let {
                     val bookJson = GSON.toJson(it)
-                    val shareStr = "${it.bookUrl}#$bookJson"
-                    shareWithQr(shareStr, it.name)
+                    share("${it.bookUrl}#$bookJson")
                 }
             }
 
