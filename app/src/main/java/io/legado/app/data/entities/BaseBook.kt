@@ -51,7 +51,7 @@ interface BaseBook : RuleDataInterface {
         return kindList
     }
 
-    fun getChapterList(): ArrayList<BookChapter>() {
+    fun getChapterList(): List<BookChapter?>() {
         return appDb.bookChapterDao.getChapterList(bookUrl)
     }
 
