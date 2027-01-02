@@ -52,7 +52,7 @@ interface BaseBook : RuleDataInterface {
         return kindList
     }
 
-    fun getChapterList(): List<BookChapter?>() {
+    fun getChapterList(): List<BookChapter> {
         return appDb.bookChapterDao.getChapterList(bookUrl)
     }
 
