@@ -750,7 +750,7 @@ class ExportBookService : BaseService() {
                     "single" -> "single"
                     else -> "default"
                 }
-                val newTag = "<img class=\"style\" src=\"../$href\"/>"
+                val newTag = "<img class=\"$style\" src=\"../$href\"/>"
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(newTag))
             }
             matcher.appendTail(sb)
