@@ -1275,4 +1275,5 @@ class PhotoView @JvmOverloads constructor(
 
         override fun onScaleEnd(detector: ScaleGestureDetector) {}
     }
+
 }

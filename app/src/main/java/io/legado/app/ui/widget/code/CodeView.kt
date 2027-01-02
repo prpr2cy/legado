@@ -431,4 +431,5 @@ class CodeView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         private val PATTERN_LINE = Pattern.compile("(^.+$)+", Pattern.MULTILINE)
         private val PATTERN_TRAILING_WHITE_SPACE = Pattern.compile("[\\t ]+$", Pattern.MULTILINE)
     }
+
 }
