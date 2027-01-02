@@ -101,13 +101,6 @@ class ExportBookService : BaseService() {
     private var exportJob: Job? = null
     private var notificationContentText = appCtx.getString(R.string.service_starting)
 
-    private val allowedStyles = setOf(
-        Book.imgStyleDefault,
-        Book.imgStyleFull,
-        Book.imgStyleText,
-        Book.imgStyleSingle
-    )
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             IntentAction.start -> kotlin.runCatching {
@@ -744,16 +737,20 @@ class ExportBookService : BaseService() {
                     epubBook.resources.add(img)
                 }
 
-                val style = originalSrc.indexOf(",{").takeIf { it != -1 }?.let { idx ->
+                val originStyle = originalSrc.indexOf(",{").takeIf { it != -1 }?.let { idx ->
                     GSON.fromJsonObject<Map<String, Any>>(originalSrc.substring(idx + 1))
                         .getOrNull()
                         ?.get("style")
                         ?.toString()
                         ?.trim()
-                        ?.uppercase()
-                        ?.takeIf { allowedStyles.contains(it) }
                 } ?: imageStyle
-                val newTag = "<img class=\"${style.lowsercase()}\" src=\"../$href\"/>"
+                val style = when(originStyle?.lowercase()) {
+                    "text" -> "text"
+                    "full" -> "full"
+                    "single" -> "single"
+                    else -> "default"
+                }
+                val newTag = "<img class=\"style\" src=\"../$href\"/>"
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(newTag))
             }
             matcher.appendTail(sb)
