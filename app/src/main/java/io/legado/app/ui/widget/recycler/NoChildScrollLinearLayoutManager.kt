@@ -248,4 +248,5 @@ class NoChildScrollLinearLayoutManager @JvmOverloads constructor(
             else -> super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
         }
     }
+
 }

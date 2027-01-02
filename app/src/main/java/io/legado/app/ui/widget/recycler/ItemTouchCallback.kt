@@ -145,4 +145,5 @@ class ItemTouchCallback(private val callback: Callback) : ItemTouchHelper.Callba
         }
 
     }
+
 }

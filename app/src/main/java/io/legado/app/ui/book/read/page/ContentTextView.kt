@@ -848,4 +848,5 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
         fun onClickImg(click: String, src: String)
     }
+
 }

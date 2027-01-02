@@ -36,4 +36,5 @@ open class SourceLoginJsExtensions(
     fun copyText(text: String) {
         activityRef.get()?.sendToClip(text)
     }
+
 }

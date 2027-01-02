@@ -184,4 +184,5 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             }
         }
     }
+
 }

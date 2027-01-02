@@ -123,4 +123,5 @@ object SourceVerificationHelp {
     fun clearResult(sourceKey: String) {
         CacheManager.deleteMemory(getKey(sourceKey))
     }
+
 }

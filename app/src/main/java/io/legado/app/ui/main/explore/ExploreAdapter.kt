@@ -199,4 +199,5 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
         fun deleteSource(source: BookSource)
         fun searchBook(bookSource: BookSource)
     }
+
 }
