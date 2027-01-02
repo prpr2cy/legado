@@ -31,6 +31,8 @@ import io.legado.app.help.coroutine.OrderCoroutine
 import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.utils.DocumentUtils
 import io.legado.app.utils.FileUtils
+import io.legado.app.utils.GSON
+import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.HtmlFormatter
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
@@ -98,6 +100,12 @@ class ExportBookService : BaseService() {
     private var exportJob: Job? = null
     private var notificationContentText = appCtx.getString(R.string.service_starting)
 
+    private val allowedStyles = setOf(
+        Book.imgStyleDefault,
+        Book.imgStyleFull,
+        Book.imgStyleText,
+        Book.imgStyleSingle
+    )
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -717,26 +725,38 @@ class ExportBookService : BaseService() {
         chapter: BookChapter
     ): String {
         val data = StringBuilder("")
+        val imageStyle = book.getImageStyle()
         content.split("\n").forEach { text ->
-            var text1 = text
             val matcher = AppPattern.imgPattern.matcher(text)
+            val sb = StringBuffer()
             while (matcher.find()) {
-                matcher.group(1)?.let {
-                    val src = NetworkUtils.getAbsoluteURL(chapter.url, it)
-                    val originalHref =
-                        "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                    val href =
-                        "Images/${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                    val vFile = BookHelp.getImage(book, src)
+                val originalSrc = matcher.group(1) ?: continue
+                val src = NetworkUtils.getAbsoluteURL(chapter.url, originalSrc)
+                val md5 = MD5Utils.md5Encode16(src)
+                val suffix = BookHelp.getImageSuffix(src)
+                val originalHref = "$md5.$suffix"
+                val href = "Images/$md5.$suffix"
+                val vFile = BookHelp.getImage(book, src)
+                if (vFile.exists()) {
                     val fp = FileResourceProvider(vFile.parent)
-                    if (vFile.exists()) {
-                        val img = LazyResource(fp, href, originalHref)
-                        epubBook.resources.add(img)
-                    }
-                    text1 = text1.replace(src, "../${href}")
+                    val img = LazyResource(fp, href, originalHref)
+                    epubBook.resources.add(img)
                 }
+
+                val style = originalSrc.indexOf(",{").takeIf { it != -1 }?.let { idx ->
+                    GSON.fromJsonObject<Map<String, Any>>(originalSrc.substring(idx + 1))
+                        .getOrNull()
+                        ?.get("style")
+                        ?.toString()
+                        ?.trim()
+                        ?.uppercase()
+                        ?.takeIf { allowedStyles.contains(it) }
+                } ?: imageStyle
+                val newTag = "<img class=\"$style\" src=\"../$href\"/>"
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(newTag))
             }
-            data.append(text1).append("\n")
+            matcher.appendTail(sb)
+            data.append(sb.toString()).append("\n")
         }
         return data.toString()
     }

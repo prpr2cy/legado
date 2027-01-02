@@ -1146,6 +1146,9 @@ interface JsExtensions : JsEncodeUtils {
         return s
     }
 
+    /**
+     * 链接解析
+     */
     fun toURL(urlStr: String): JsURL {
         return JsURL(urlStr)
     }
@@ -1154,6 +1157,9 @@ interface JsExtensions : JsEncodeUtils {
         return JsURL(url, baseUrl)
     }
 
+    /**
+     * 获取章节列表
+     */
     fun getChapterList(bookUrl: String?): List<BookChapter> {
         return appDb.bookChapterDao.getChapterList(bookUrl ?: "")
     }
